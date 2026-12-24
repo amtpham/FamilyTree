@@ -28,7 +28,7 @@ function cleanPerson(v: unknown): Person {
     id: id(p.id), first: text(p.first), last: text(p.last), ...readGender(p.gender, p.genderLabel ?? ''),
     born: year(p.born), died: year(p.died),
     birthplace: text(p.birthplace), residence: text(p.residence), occupation: text(p.occupation), bio: text(p.bio),
-    photos: list(p.photos).map(x => ({ id: id(fields(x).id) })), // `src` is only for the demo's built-in art
+    photos: list(p.photos).map(x => ({ id: id(fields(x).id) })),
     ...(p.order !== undefined && { order: number(p.order) }),
   };
 }

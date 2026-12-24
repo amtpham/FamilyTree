@@ -1,6 +1,6 @@
 import { type ReactNode, type SubmitEvent, useEffect, useState } from 'react';
 import { readCode } from '../lib/code';
-import { closeTree, earlierTree, openTree, rememberedCode, startDemo, startFromEarlier, startTree } from '../lib/store';
+import { closeTree, earlierTree, openTree, rememberedCode, startFromEarlier, startTree } from '../lib/store';
 import { CopyRow, Field, readForm, useTask } from './Form';
 import ModeToggle from './ModeToggle';
 
@@ -35,7 +35,6 @@ export function Start({ message }: { message: string }) {
         <p>Build your family tree and share it with relatives. No account needed.</p>
         <button className="btn primary" disabled={busy} onClick={() => run(startTree)}>Start a tree</button>
         {earlier && <button className="btn" disabled={busy} onClick={() => run(startFromEarlier)}>Continue your earlier tree</button>}
-        <button className="btn" disabled={busy} onClick={startDemo}>Explore the demo family</button>
         <hr />
         <form className="stack" onSubmit={open}>
           <Field label="Already have a tree? Enter its code">

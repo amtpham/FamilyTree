@@ -2,12 +2,12 @@
 import assert from 'node:assert/strict';
 import { afterAll, beforeAll, test } from 'vitest';
 import { newCode, readCode } from '../src/lib/code';
-import { demoTree } from '../src/lib/mockData';
+import { sampleTree } from './sampleFamily';
 import { cleanTree } from '../src/lib/treeData';
 import { type Env, startWorker, worker } from './workerEnv';
 
 let env: Env, dispose: () => Promise<void>;
-const tree = cleanTree(demoTree());
+const tree = cleanTree(sampleTree());
 
 beforeAll(async () => { ({ env, dispose } = await startWorker()); });
 afterAll(() => dispose?.());

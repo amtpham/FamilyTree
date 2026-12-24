@@ -1,6 +1,5 @@
-// A made-up family to explore. Changes to it are never saved.
-import type { Gender, Person, Tree } from '../types';
-import { demoPhotos } from './demoArt';
+// A made-up family for the tests. Not part of the app.
+import type { Gender, Person, Tree } from '../src/types';
 
 type Profile = Partial<Pick<Person, 'birthplace' | 'residence' | 'occupation' | 'bio'>>;
 
@@ -73,11 +72,11 @@ const families: [string[], string[]][] = [
   [['anna', 'chris'], ['nora', 'theo']],
 ];
 
-export const demoTree = (): Tree => ({
+export const sampleTree = (): Tree => ({
   name: 'The Hale & Marin family',
   shareToken: null,
   people: rows.map(([id, first, last, gender, born, died, profile]) => ({
-    id, first, last, gender, genderLabel: '', born, died, birthplace: '', residence: '', occupation: '', bio: '', ...profile, photos: demoPhotos(id),
+    id, first, last, gender, genderLabel: '', born, died, birthplace: '', residence: '', occupation: '', bio: '', ...profile, photos: [],
   })),
   links: [
     ...spouses.map(([from, to]) => ({ type: 'spouse' as const, from, to })),

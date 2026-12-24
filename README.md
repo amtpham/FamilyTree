@@ -9,7 +9,7 @@ npm install
 npm run dev
 ```
 
-Open the address it prints, then choose **Start a tree**, or **Explore the demo family** to look around.
+Open the address it prints, then choose **Start a tree**.
 
 ## What's where
 
@@ -26,7 +26,6 @@ Open the address it prints, then choose **Start a tree**, or **Explore the demo 
 | `worker/` | The API, a Cloudflare Worker |
 | `migrations/`, `migrations-photos/` | Database tables |
 | `src/lib/photos.ts`, `photoRules.ts` | Shrinks and uploads photos; the size limits |
-| `src/lib/mockData.ts`, `demoArt.ts` | The demo family and its drawn pictures |
 
 `npm test` checks the family rules, the layout, saving, photos and the API.
 

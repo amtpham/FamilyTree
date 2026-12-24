@@ -5,7 +5,6 @@ import type { Person, SavedTree, Tree } from '../types';
 import * as api from './api';
 import { newCode, readCode } from './code';
 import { addPerson } from './family';
-import { demoTree } from './mockData';
 import { cleanTree, readGender } from './treeData';
 
 const CODE = 'family-tree-code'; // the tree this device opens
@@ -20,7 +19,7 @@ const RETRY_DELAY = 5000;
 export type SaveState = 'saved' | 'saving' | 'offline' | 'conflict' | 'lost' | 'refused';
 export interface State {
   status: 'start' | 'loading' | 'unreachable' | 'ready';
-  code: string | null; // null in the demo, which is never saved
+  code: string | null; // null until a tree is open
   tree: Tree | null;
   save: SaveState;
   message: string; // why the last open or save failed
@@ -61,12 +60,12 @@ function upgrade({ name, people, links, shareToken }: Tree): Tree {
 
 // ---- Opening and closing
 
-function show(code: string | null, tree: Tree, treeVersion: number) {
+function show(code: string, tree: Tree, treeVersion: number) {
   clearTimeout(timer);
   version = treeVersion;
   dirty = false;
   loads++;
-  set({ status: 'ready', code, tree, save: 'saved', message: '', codeNoted: code !== null && storage.get(NOTED) === code });
+  set({ status: 'ready', code, tree, save: 'saved', message: '', codeNoted: storage.get(NOTED) === code });
 }
 function remember(code: string) {
   storage.set(CODE, code);
@@ -126,10 +125,6 @@ export function startTree() {
   const tree: Tree = { name: 'My family tree', shareToken: null, people: [], links: [] };
   addPerson(tree, {});
   return start(tree);
-}
-export function startDemo() {
-  set({ session: state.session + 1 });
-  show(null, demoTree(), 0);
 }
 
 // A tree made before there was a server, if this browser has one. It stays in the browser as a backup.

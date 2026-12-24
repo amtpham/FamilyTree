@@ -116,13 +116,6 @@ test('edits stop being sent once the code has been replaced elsewhere', async ()
   assert.equal(now().save, 'lost');
 });
 
-test('the demo is never sent to the server', async () => {
-  store.startDemo();
-  rename('Demo');
-  await wait();
-  assert.deepEqual([now().code, server.saves], [null, 0]);
-});
-
 test('a tree from before the server can be brought over', async () => {
   saved.set('family-tree-prototype-v1', JSON.stringify({ session: 'u', users: [], trees: [{
     ownerId: 'u', name: 'Old tree', shareToken: 'x', links: [],

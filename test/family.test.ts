@@ -6,9 +6,9 @@ import * as F from '../src/lib/family';
 import { layoutTree } from '../src/lib/layout';
 import { fit } from '../src/lib/camera';
 import { focusBox, handlesFor, targetAt } from '../src/lib/placement';
-import { demoTree } from '../src/lib/mockData';
+import { sampleTree } from './sampleFamily';
 
-const demo = () => demoTree();
+const sample = () => sampleTree();
 const empty = (): FamilyData => ({ people: [], links: [] });
 
 function assertNoOverlap(tree: FamilyData) {
@@ -24,8 +24,8 @@ function assertNoOverlap(tree: FamilyData) {
   return pos;
 }
 
-test('demo tree: no overlaps, parents above children, couples level', () => {
-  const t = demo(), pos = assertNoOverlap(t);
+test('sample tree: no overlaps, parents above children, couples level', () => {
+  const t = sample(), pos = assertNoOverlap(t);
   for (const l of t.links) {
     if (l.type === 'parent') assert.ok(pos[l.from].y < pos[l.to].y);
     else assert.equal(pos[l.from].y, pos[l.to].y);
@@ -33,7 +33,7 @@ test('demo tree: no overlaps, parents above children, couples level', () => {
 });
 
 test('generations count down from the oldest, skipping unconnected people', () => {
-  const { generation } = layoutTree(demo());
+  const { generation } = layoutTree(sample());
   assert.deepEqual(['walter', 'thomas', 'chris', 'theo', 'iris'].map(id => generation[id]), [0, 1, 2, 3, undefined]);
 });
 
@@ -51,7 +51,7 @@ test('adding relatives derives the right links', () => {
 });
 
 test('impossible relationships are rejected', () => {
-  const t = demo();
+  const t = sample();
   const add = (personId: string, role: Role, relativeId: string) => () => F.addRelationship(t, { personId, role, relativeId });
   assert.throws(add('walter', 'mother', 'nora'), /descendant/);
   assert.throws(add('nora', 'spouse', 'walter'), /parent–child line/);
@@ -100,7 +100,7 @@ test('new relatives start blank, and a missing parent is shared by siblings', ()
 });
 
 test('spots around a card match what is possible', () => {
-  const t = demo(), layout = layoutTree(t);
+  const t = sample(), layout = layoutTree(t);
   const spots = (id: string) => handlesFor(t, layout, id, 1).map(h => h.key).sort();
   assert.deepEqual(spots('margaret'), ['child-george', 'child-peter', 'sibling', 'spouse']); // has both parents
   assert.deepEqual(spots('iris'), ['child-', 'parent', 'sibling', 'spouse']);
@@ -133,7 +133,7 @@ test('siblings get a blank parent to connect them when none is known', () => {
 });
 
 test('moving someone changes the right ties and keeps the rest', () => {
-  const t = demo();
+  const t = sample();
   F.movePerson(t, 'anna', 'daniel', 'child', 'priya'); // to another family
   assert.deepEqual(F.parentsOf(t, 'anna').sort(), ['daniel', 'priya']);
   assert.deepEqual(F.childrenOf(t, 'anna'), ['nora', 'theo']);
@@ -141,11 +141,11 @@ test('moving someone changes the right ties and keeps the rest', () => {
   F.movePerson(t, 'ben', 'owen', 'spouse'); // marrying keeps your parents
   assert.deepEqual(F.parentsOf(t, 'ben').sort(), ['sofia', 'thomas']);
   assert.throws(() => F.movePerson(t, 'maya', 'daniel', 'child', 'priya'), /already here/);
-  assert.throws(() => F.movePerson(demo(), 'walter', 'nora', 'child'), /descendant/);
+  assert.throws(() => F.movePerson(sample(), 'walter', 'nora', 'child'), /descendant/);
 });
 
 test('siblings can be rearranged by hand', () => {
-  const t = demo();
+  const t = sample();
   const target = targetAt(t, layoutTree(t), 'leo', layoutTree(t).pos.maya.x - 90, layoutTree(t).pos.maya.y + 30);
   assert.deepEqual([target?.id, target?.spot], ['maya', 'before']);
   F.arrangeSiblings(t, ['leo', 'maya']);
@@ -154,14 +154,14 @@ test('siblings can be rearranged by hand', () => {
 });
 
 test('lines to children are straight or make a clear turn, never a tiny kink', () => {
-  for (const p of layoutTree(demo()).paths.filter(p => p.kind === 'child')) {
+  for (const p of layoutTree(sample()).paths.filter(p => p.kind === 'child')) {
     const step = Math.abs(p.from.x - p.to.x);
     assert.ok(step < 0.5 || step > 40, `${p.id} steps sideways by ${step}`);
   }
 });
 
 test('add buttons never cover a card or each other', () => {
-  const t = demo(), layout = layoutTree(t), { pos, W, H } = layout;
+  const t = sample(), layout = layoutTree(t), { pos, W, H } = layout;
   for (const { id } of t.people) {
     const boxes = handlesFor(t, layout, id, 0.9).map(h => ({ l: h.x - 40, r: h.x + 40, t: h.y - 14, b: h.y + 14 }));
     for (const [i, a] of boxes.entries()) {
@@ -178,7 +178,7 @@ test('the whole tree fits on screen, on a laptop or a phone, however large', () 
     const kids = Array.from({ length: 8 }, () => F.addRelative(big, parent, 'child', {}).id);
     parent = kids[g % 8];
   }
-  for (const t of [demo(), big]) {
+  for (const t of [sample(), big]) {
     const { bounds } = layoutTree(t);
     for (const stage of [{ width: 1360, height: 750 }, { width: 390, height: 680 }]) {
       const cam = fit(stage, bounds);
@@ -189,7 +189,7 @@ test('the whole tree fits on screen, on a laptop or a phone, however large', () 
 });
 
 test('nonbinary people get neutral words, and a gender is never overwritten', () => {
-  const t = demo(), claire = F.person(t, 'claire');
+  const t = sample(), claire = F.person(t, 'claire');
   F.updatePerson(t, 'claire', { gender: 'nonbinary' });
   assert.equal(F.roleName('child', claire), 'child');
   F.addRelationship(t, { personId: 'owen', role: 'wife', relativeId: 'claire' });

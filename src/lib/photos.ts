@@ -7,7 +7,7 @@ import { MAX_ORIGINAL, MAX_SIDE, MAX_THUMB_BYTES, shrinkToFit, TARGET_BYTES, THU
 
 export type PhotoSize = 'full' | 'thumb';
 
-// Where the tree on screen gets its photos: an edit code, a share link, or neither in the demo.
+// Where the tree on screen gets its photos: an edit code or a share link.
 export const PhotoAccess = createContext<api.Access | null>(null);
 
 // ---- Pictures already on this page
@@ -45,11 +45,11 @@ async function load(access: api.Access, id: string, size: PhotoSize) {
 // photo until that arrives.
 export function usePhotoUrl(photo: Photo | undefined, size: PhotoSize) {
   const access = useContext(PhotoAccess);
-  const id = photo?.src ? undefined : photo?.id;
+  const id = photo?.id;
   const url = useSyncExternalStore(subscribe, () => urls.get(`${size}:${id}`));
   const thumb = useSyncExternalStore(subscribe, () => urls.get(`thumb:${id}`));
   useEffect(() => { if (id && access && !url) load(access, id, size); }, [id, access, url, size]);
-  return photo?.src ?? url ?? thumb;
+  return url ?? thumb;
 }
 
 // ---- Adding
@@ -95,7 +95,6 @@ async function upload(code: string, id: string, full: Blob, thumb: Blob) {
   }
 }
 
-// In the demo, photos stay on this page and are never uploaded.
 export function savePhoto(original: Blob, access: api.Access | null, id = newId()): Promise<Photo> {
   return inTurn(async () => {
     const { full, thumb } = await shrink(original);

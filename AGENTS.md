@@ -40,7 +40,7 @@ It's a side project: everything should run on **free plans**. It runs on Cloudfl
 - Shared links show everything, including details of living people. The start screen and share dialog say so instead; keep those notices.
 - Nothing may appear in search engines. The whole site is `noindex` (`index.html`, `public/_headers` and the Worker), and codes and view tokens stay after the `#`, which browsers never send to a server.
 - Edits save by themselves. If the tree was also changed elsewhere, the user picks which version to keep; nothing is overwritten silently.
-- The demo family is never saved.
+- There is no demo family. It was removed as unnecessary; `test/sampleFamily.ts` is only for tests.
 
 **Backend**
 - All Cloudflare: one Worker serves the app and the API, and D1 (SQLite) holds the trees. Chosen over Supabase because there are no accounts and it doesn't pause when unused.
@@ -51,7 +51,7 @@ It's a side project: everything should run on **free plans**. It runs on Cloudfl
 - A daily job deletes photos their tree hasn't used for a day. Until then, undo can bring them back.
 
 **Photos**
-- Every card shows a main picture. Without one, a drawn character is used (liked: cozy and welcoming). Characters avoid skin tones on purpose.
+- Every card shows a main picture. Without one, a drawn character is used (liked: cozy and welcoming). Characters avoid skin tones on purpose. Never guess a gender: show a plain silhouette until one is set. Nonbinary people get the more androgynous hairstyles, and no beards.
 - Albums support adding, removing (X on hover, or in the enlarged view) and drag to reorder. The first photo is the main one.
 
 **Reading the tree**
@@ -85,7 +85,7 @@ npm run build      # type-checks, then builds
 npm run deploy     # tests, builds, updates the live databases, then publishes
 ```
 
-In a new Git worktree, run `npm install` first. Browser data belongs to the address **and port**, so a second dev server starts with fresh demo data.
+In a new Git worktree, run `npm install` first. Browser data belongs to the address **and port**, so a second dev server starts with no tree.
 
 `npm run dev` also runs the Worker, with a local database in `.wrangler/`. **Every push to `main` goes live**: Cloudflare Workers Builds runs `npm run deploy`, and a failed step leaves the current site up. Keep unfinished work on a branch. The GitHub repo is public. Don't add `preview_database_id` to `wrangler.jsonc`: the Vite plugin deploys with it in place of the real database.
 

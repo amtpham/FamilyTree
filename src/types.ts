@@ -19,7 +19,6 @@ export interface Person {
 }
 export interface Photo {
   id: string;
-  src?: string; // built-in demo art only; uploaded images are looked up by id
 }
 export type PersonFields = Partial<Omit<Person, 'id'>>;
 

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { afterAll, beforeAll, test } from 'vitest';
 import { newCode } from '../src/lib/code';
-import { demoTree } from '../src/lib/mockData';
+import { sampleTree } from './sampleFamily';
 import { jpegSize, MAX_BYTES, MAX_TOTAL_BYTES, PHOTOS_PER_TREE, shrinkToFit, STORED_PER_TREE } from '../src/lib/photoRules';
 import { cleanTree } from '../src/lib/treeData';
 import { type Env, startWorker, worker } from './workerEnv';
@@ -28,7 +28,7 @@ function upload(code: string, id: string, full = jpeg(1400, 900), thumb = jpeg(2
 }
 // Creates a tree, and returns its code and a way to save it with a different set of photos.
 async function create() {
-  const code = newCode(), tree = cleanTree(demoTree());
+  const code = newCode(), tree = cleanTree(sampleTree());
   let version = 1;
   await send('POST', '/trees', undefined, JSON.stringify({ code, tree }));
   const { results } = await env.DB.prepare('SELECT id FROM trees ORDER BY rowid DESC LIMIT 1').all<{ id: string }>();
