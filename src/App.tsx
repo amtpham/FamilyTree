@@ -1,10 +1,10 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { restoreTree, updateTree, useAccount, useSharedTree } from './lib/store';
-import { EARLIER, NEUTRAL, setLook, setTheme, type Theme, useLook, useTheme } from './theme';
 import type { Tree, User } from './types';
 import { type DialogState, errorText, type Ui, UiContext } from './ui';
 import ConnectForm from './components/ConnectForm';
 import Header from './components/Header';
+import ModeToggle from './components/ModeToggle';
 import Search from './components/Search';
 import ShareDialog from './components/ShareDialog';
 import SignIn from './components/SignIn';
@@ -20,28 +20,6 @@ function useRoute() {
 }
 
 export default function App() {
-  return <><Screen /><DesignPicker /></>;
-}
-
-function DesignPicker() {
-  const theme = useTheme(), look = useLook();
-  return (
-    <div className="designs" role="group" aria-label="Try a design">
-      {(Object.keys(NEUTRAL) as Theme[]).map(t => (
-        <button key={t} aria-pressed={t === theme} onClick={() => setTheme(t)}>{NEUTRAL[t as keyof typeof NEUTRAL]}</button>
-      ))}
-      <select aria-label="Earlier designs" value={theme in EARLIER ? theme : ''} onChange={e => setTheme(e.target.value as Theme)}>
-        <option value="" disabled>Earlier</option>
-        {Object.entries(EARLIER).map(([t, label]) => <option key={t} value={t}>{label}</option>)}
-      </select>
-      {theme === 'hearth' && (
-        <button aria-pressed={look.mode === 'dark'} onClick={() => setLook({ mode: look.mode === 'dark' ? 'light' : 'dark' })}>Dark</button>
-      )}
-    </div>
-  );
-}
-
-function Screen() {
   const [screen, token] = useRoute();
   const { user, tree } = useAccount();
   if (screen === 'view') return <SharedView key={token} token={token} />;
@@ -87,7 +65,7 @@ function Editor({ user, tree }: { user: User; tree: Tree }) {
   return (
     <UiContext value={ui}>
       <Header user={user} tree={tree} onFind={find} />
-      <TreeScreen tree={tree} selected={selected} finds={finds} onSelect={setSelected} canEdit home={user.name} />
+      <TreeScreen tree={tree} selected={selected} finds={finds} onSelect={setSelected} canEdit />
       {dialog?.type === 'connect' && person && <ConnectForm tree={tree} me={person} onClose={close} />}
       {dialog?.type === 'share' && <ShareDialog tree={tree} onClose={close} />}
       <div className="toast-area" role="status">
@@ -108,6 +86,7 @@ function SharedView({ token }: { token: string | undefined }) {
   if (!tree) {
     return (
       <main className="center">
+        <ModeToggle />
         <div className="signin">
           <h1>This link isn’t available</h1>
           <p>It may have been turned off. Ask the person who shared it for a new one.</p>
@@ -122,6 +101,7 @@ function SharedView({ token }: { token: string | undefined }) {
         <h1 className="title">{tree.name}</h1>
         <span className="badge">View only</span>
         {tree.people.length > 0 && <Search tree={tree} onFind={find} />}
+        <ModeToggle />
       </header>
       <TreeScreen tree={tree} selected={selected} finds={finds} onSelect={setSelected} canEdit={false} />
     </>

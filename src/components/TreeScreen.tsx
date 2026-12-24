@@ -1,10 +1,9 @@
 import { type CSSProperties, type MouseEvent, type PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { type Camera, clamp, COMFORTABLE, fit, frame, open, roomBeside, type Size, zoomAt } from '../lib/camera';
+import { type Camera, clamp, COMFORTABLE, fit, frame, roomBeside, type Size, zoomAt } from '../lib/camera';
 import { addPerson, addRelative, arrangeSiblings, displayName, findPerson, fullName, isBlank, lifespan, movePerson, parentsOf, partnersOf, siblingsOf } from '../lib/family';
-import { type Layout, layoutTree, type Point } from '../lib/layout';
-import { bestConnected, focusBox, handleScale, handlesFor, SPOT_LABEL, type Spot, type Target, targetAt } from '../lib/placement';
+import { type Layout, layoutTree } from '../lib/layout';
+import { focusBox, handleScale, handlesFor, SPOT_LABEL, type Spot, type Target, targetAt } from '../lib/placement';
 import type { Tree } from '../types';
-import { useTheme } from '../theme';
 import { errorText, useUi } from '../ui';
 import { Avatar } from './Photos';
 import PersonPopup from './PersonPopup';
@@ -15,7 +14,6 @@ interface Props {
   finds: number; // goes up each time someone is looked up by search
   onSelect: (id: string | null) => void;
   canEdit: boolean;
-  home?: string; // name of whoever the tree belongs to, to start the view from them
 }
 
 // Someone being dragged into place. A null id means a new person.
@@ -25,9 +23,8 @@ interface Drag { active: boolean; moved: boolean; px: number; py: number; x: num
 const GLIDE_MS = 380;
 const sizeOf = (el: HTMLElement): Size => ({ width: el.clientWidth, height: el.clientHeight });
 
-export default function TreeScreen({ tree, selected, finds, onSelect, canEdit, home }: Props) {
+export default function TreeScreen({ tree, selected, finds, onSelect, canEdit }: Props) {
   const ui = useUi();
-  const theme = useTheme();
   const stageRef = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
   const previous = useRef<{ layout: Layout; selected: string | null; finds: number; isEmpty: boolean } | null>(null);
@@ -42,13 +39,6 @@ export default function TreeScreen({ tree, selected, finds, onSelect, canEdit, h
   const isEmpty = tree.people.length === 0;
   const only = tree.people.length === 1 ? tree.people[0].id : null;
 
-  function openingView(): Camera {
-    const stage = sizeOf(stageRef.current!);
-    const owner = tree.people.find(p => home && fullName(p) === home)?.id ?? (home ? tree.people[0]?.id : bestConnected(tree));
-    if (!owner) return fit(stage, bounds);
-    const family = focusBox(tree, layout, owner, COMFORTABLE, false, stage.width - 32);
-    return open(stage, bounds, family);
-  }
   // Zooms in first if the cards are too small to read.
   function bring(cam: Camera, id: string, withPopup: boolean): Camera {
     const stage = sizeOf(stageRef.current!);
@@ -77,7 +67,7 @@ export default function TreeScreen({ tree, selected, finds, onSelect, canEdit, h
     moved.current = null;
     setCamera(cam => {
       let next = cam;
-      if (!cam || !before || before.isEmpty) next = openingView();
+      if (!cam || !before || before.isEmpty) next = fit(sizeOf(stageRef.current!), bounds);
       else next = { ...cam, x: cam.x + dx * cam.k, y: cam.y + dy * cam.k };
       return next && refocus ? bring(next, selected!, true) : next;
     });
@@ -105,7 +95,7 @@ export default function TreeScreen({ tree, selected, finds, onSelect, canEdit, h
 
   useEffect(() => {
     const refit = () => {
-      const whole = openingView();
+      const whole = fit(sizeOf(stageRef.current!), bounds);
       setCamera(selected && pos[selected] ? bring(whole, selected, true) : whole);
     };
     window.addEventListener('resize', refit);
@@ -242,15 +232,14 @@ export default function TreeScreen({ tree, selected, finds, onSelect, canEdit, h
     return () => cancelAnimationFrame(frameId);
   });
 
-  // Rings run from dark (oldest generation) to light (youngest). Unconnected people stay grey.
+  // Each generation has its own colour. Unconnected people stay grey.
   const youngest = Math.max(1, ...Object.values(generation));
-  const mix = (from: string, to: string, t: number) => `color-mix(in var(--gen-path, oklab), var(${to}) ${Math.round(t * 100)}%, var(${from}))`;
+  const mix = (from: string, to: string, t: number) => `color-mix(in oklch, var(${to}) ${Math.round(t * 100)}%, var(${from}))`;
   const ringColor = (id: string) => {
     if (!(id in generation)) return 'var(--gen-none)';
     const t = generation[id] / youngest;
-    if (theme !== 'hearth') return mix('--gen-oldest', '--gen-youngest', t);
-    // Hearth passes through honey a third of the way along; a straight blend turns khaki there.
-    return t < 1 / 3 ? mix('--gen-oldest', '--gen-second', t * 3) : mix('--gen-second', '--gen-youngest', (t * 3 - 1) / 2);
+    // Coral to honey, then through sage to blue.
+    return t < 1 / 3 ? mix('--gen-first', '--gen-second', t * 3) : mix('--gen-second', '--gen-last', (t * 3 - 1) / 2);
   };
 
   function close() {
@@ -274,20 +263,8 @@ export default function TreeScreen({ tree, selected, finds, onSelect, canEdit, h
         <div className={['world', glide && 'glide', camera && camera.k < 0.36 ? 'tiny' : camera && camera.k < 0.62 && 'far'].filter(Boolean).join(' ')}
           style={camera ? { transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.k})`, '--inv': handleScale(camera.k) } as CSSProperties : undefined}>
           <svg aria-hidden="true">
-            <g>
               {/* `d` as a style too, because only CSS can animate it. */}
-              {paths.map(({ id, d: straight, kind, from, to }) => {
-                const d = theme === 'orchard' && kind === 'child' ? branch(from, to) : straight;
-                return <path key={theme + id} d={d} className={kind} style={{ d: `path("${d}")` } as CSSProperties} />;
-              })}
-              {theme === 'starlight' && paths.filter(l => l.kind === 'child').map(l => {
-                const { x, y } = l.to; // a star where each line reaches someone
-                return <path key={`star-${l.id}`} className="star" d={`M${x} ${y - 21}q1.500 8.500 10 10q-8.500 1.500 -10 10q-1.500 -8.500 -10 -10q8.500 -1.500 10 -10`} />;
-              })}
-              {theme === 'orchard' && tree.people.map(p => p.id).filter(id => paths.some(l => l.id === `child-${id}`)).map(id => (
-                <path key={`leaf-${id}`} className="leaf" d={`M${pos[id].x} ${pos[id].y - 8}q4 -17 21 -15q-2 16 -21 15M${pos[id].x} ${pos[id].y - 14}q-15 -1 -17 -14q15 0 17 14`} />
-              ))}
-            </g>
+              {paths.map(({ id, d, kind }) => <path key={id} d={d} className={kind} style={{ d: `path("${d}")` } as CSSProperties} />)}
           </svg>
           {looseAt && <p className="loose" style={{ transform: `translate(${looseAt.x}px, ${looseAt.y}px)` }}>Not connected yet</p>}
           {tree.people.map(p => {
@@ -354,12 +331,6 @@ export default function TreeScreen({ tree, selected, finds, onSelect, canEdit, h
       )}
     </main>
   );
-}
-
-// One smooth limb instead of right angles. It drops clear of the parents' cards before it bends.
-function branch(from: Point, to: Point) {
-  const clear = Math.min(from.y + 84, to.y - 60), middle = (clear + to.y) / 2;
-  return `M${from.x} ${from.y}V${clear}C${from.x} ${middle + 14} ${to.x} ${middle - 14} ${to.x} ${to.y}`;
 }
 
 // What dropping someone here will do, in words.

@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import type { FamilyData, Role } from '../src/types';
 import * as F from '../src/lib/family';
 import { layoutTree } from '../src/lib/layout';
-import { fit, open } from '../src/lib/camera';
-import { bestConnected, focusBox, handlesFor, targetAt } from '../src/lib/placement';
+import { fit } from '../src/lib/camera';
+import { focusBox, handlesFor, targetAt } from '../src/lib/placement';
 import { mockDatabase } from '../src/lib/mockData';
 
 const demo = () => mockDatabase().trees[0];
@@ -171,13 +171,21 @@ test('add buttons never cover a card or each other', () => {
   }
 });
 
-test('opens on the whole tree when readable, otherwise close up on one family', () => {
-  const t = demo(), layout = layoutTree(t), big = { width: 1360, height: 750 }, phone = { width: 390, height: 680 };
-  const family = focusBox(t, layout, 'anna', 0.8, false, phone.width - 32);
-  assert.deepEqual(open(big, layout.bounds, family), fit(big, layout.bounds));
-  const cam = open(phone, layout.bounds, family), x = cam.x + layout.pos.anna.x * cam.k;
-  assert.ok(cam.k >= 0.8 && x > 0 && x < phone.width);
-  assert.ok(['anna', 'margaret', 'thomas'].includes(bestConnected(t)!));
+test('the whole tree fits on screen, on a laptop or a phone, however large', () => {
+  const big = empty();
+  let parent = F.addPerson(big, { first: 'Root' });
+  for (let g = 0; g < 12; g++) {
+    const kids = Array.from({ length: 8 }, () => F.addRelative(big, parent, 'child', {}).id);
+    parent = kids[g % 8];
+  }
+  for (const t of [demo(), big]) {
+    const { bounds } = layoutTree(t);
+    for (const stage of [{ width: 1360, height: 750 }, { width: 390, height: 680 }]) {
+      const cam = fit(stage, bounds);
+      assert.ok(cam.x + bounds.left * cam.k >= 0 && cam.x + bounds.right * cam.k <= stage.width);
+      assert.ok(cam.y + bounds.top * cam.k >= 0 && cam.y + bounds.bottom * cam.k <= stage.height);
+    }
+  }
 });
 
 test('any gender works, and is never overwritten', () => {

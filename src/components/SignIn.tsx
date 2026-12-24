@@ -2,6 +2,7 @@ import { type SubmitEvent, useState } from 'react';
 import { resetAll, signIn, signUp } from '../lib/store';
 import { errorText } from '../ui';
 import { Field, readForm } from './Form';
+import ModeToggle from './ModeToggle';
 
 export default function SignIn({ creating }: { creating: boolean }) {
   const [error, setError] = useState('');
@@ -24,6 +25,7 @@ export default function SignIn({ creating }: { creating: boolean }) {
 
   return (
     <main className="center">
+      <ModeToggle />
       <form className="signin" onSubmit={submit}>
         <h1>{creating ? 'Start your family tree' : 'Family Tree'}</h1>
         <p>{creating

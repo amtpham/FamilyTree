@@ -38,24 +38,22 @@ It is currently a **local prototype with mock data**, for fast feedback. Prefer 
 
 **Reading the tree**
 - Cards are upright, portrait above name, because trees run out of width before height. Faces and names come first.
-- The tree opens whole if it's comfortable to read, otherwise close up on the owner's family. "Fit" always shows everything. Zooming out hides the years and enlarges names, then shows faces only.
+- The tree always opens showing everyone, on every screen size. Opening zoomed in on one family was rejected: it looks like a random spot. Zooming out hides the years and enlarges names, then shows faces only.
 - The + buttons are quiet, always labelled, and never cover a card or each other. A test covers this.
 - People who aren't connected yet stand beside the tree.
 - A profile shows years as two fields side by side, like "1988 – present". A blank second field means the person is living.
 
 **Look**
-- Direction: **neutral but cozy**, with broad appeal. Keep the frame quiet and let soft colour come from the people: portraits, clothes and cards. Avoid strong motifs; Regal, Quilt, Orchard, Starlight and Postcards were liked in parts but lean too far one way.
-- **Hearth** is the theme being iterated on, and the default: Garden's typeface (Figtree) and full-colour cards, Clay's warm accent, a soft oat background instead of white. Full-colour cards were compared with a colour tab at the top.
-- Hearth has light and dark versions, following the device until someone chooses, over a soft paper grain that should be felt more than seen. Rejected backgrounds: plain white, leaves, flecks, linen, dots, waves and a glow. Dark means warm cocoa, not near-black.
-- The picker at the bottom is temporary. Remove it and the other themes once Hearth is confirmed.
-- Rejected: a handwritten or cursive style (illegible, too casual), and colouring by surname.
+- Direction: **neutral but cozy**, with broad appeal. A quiet frame, with soft colour coming from the people: full-colour cards, portraits and clothes. Avoid strong motifs.
+- One theme, called Hearth in the history: Figtree type, a terracotta accent, and generations running coral, honey, sage, blue. The other ten designs tried are in commit `c098580`.
+- Light and dark, following the device until someone uses the sun/moon switch. Dark means warm cocoa, not near-black.
+- The background is warm oat with a very fine paper grain that should be felt more than seen. Rejected: plain white, leaves, flecks, linen, dots, waves, a glow, and coarser grain.
 - Colour shows generation, with no legend.
-- In Regal and the neutral designs, every connector line looks the same. A double line for marriages was tried and rejected as unnecessary.
-- Connector lines have slightly rounded corners, less than the Orchard design, and must never have tiny kinks. A test covers this.
+- Every connector line looks the same, including between partners. A double line for marriages was rejected as unnecessary.
+- Connector lines have slightly rounded corners and must never have tiny kinks. A test covers this.
 
 ## Still open
 
-- Which design to keep. Then remove the picker, the other themes and their fonts.
 - Whether shared links should hide details about living people.
 - Photo captions, cropping the main picture, full dates instead of years.
 - A person can have at most two parents; adoptive and step-parents aren't modelled.
@@ -83,7 +81,7 @@ React and TypeScript (strict) with Vite. No backend: `localStorage` holds accoun
 | `src/lib/placement.ts` | Spots around a card, and what a drop means |
 | `src/lib/camera.ts` | Pan, zoom, keeping a family in view |
 | `src/lib/store.ts`, `photos.ts` | The fake backend; swap these for a real one |
-| `src/theme.ts`, `src/themes.css` | Design options. Structure lives in `src/styles.css` |
+| `src/styles.css`, `src/theme.ts` | The look, and switching between light and dark |
 
 ### Conventions
 

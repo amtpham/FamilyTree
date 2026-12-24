@@ -98,10 +98,3 @@ export function focusBox(tree: FamilyData, layout: Layout, id: string, k: number
   const all = around([...own, ...family]);
   return (all.right - all.left) * k <= maxWidth ? all : around(own);
 }
-
-// The person whose family makes the best first view when no one in particular is known:
-// whoever has the most parents, partners and children.
-export function bestConnected(tree: FamilyData): string | undefined {
-  const ties = (id: string) => new Set([...parentsOf(tree, id), ...partnersOf(tree, id), ...childrenOf(tree, id)]).size;
-  return tree.people.map(p => p.id).sort((a, b) => ties(b) - ties(a))[0];
-}

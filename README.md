@@ -21,7 +21,7 @@ Open the address it prints, then choose **Explore the demo family** for mock dat
 | `src/lib/layout.ts` | Card positions and connector lines |
 | `src/lib/placement.ts` | The spots around a card where relatives can be added or dropped |
 | `src/lib/camera.ts` | Panning, zooming and keeping a family in view |
-| `src/theme.ts`, `src/themes.css` | Design options being compared (temporary) |
+| `src/styles.css`, `src/theme.ts` | The look, and switching between light and dark |
 | `src/lib/store.ts` | Fake backend (accounts, trees, share links) in `localStorage` |
 | `src/lib/photos.ts` | Shrinks uploaded photos and keeps them in IndexedDB |
 | `src/lib/mockData.ts`, `demoArt.ts` | The demo family and its drawn pictures |
