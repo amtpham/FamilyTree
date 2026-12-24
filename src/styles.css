@@ -69,23 +69,33 @@ hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 0; }
 .world > svg path { animation: fade .4s; }
 .loose { position: absolute; left: 0; top: 0; color: var(--muted); white-space: nowrap; }
 
-/* A card starts as a circle and stretches open once there's something to say. */
+/* A card starts as a circle and opens out once there's something to say. */
 .slot { position: absolute; left: 0; top: 0; pointer-events: none; }
-.card { pointer-events: auto; position: absolute; left: 50%; top: 0; translate: -50%; width: 100%; height: 100%; display: flex; align-items: center; gap: 10px; overflow: hidden; text-align: left; font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--edge); border-radius: 36px; padding: 0 18px 0 7px; cursor: pointer; animation: pop .35s cubic-bezier(.3, 1.4, .5, 1); transition: width .32s cubic-bezier(.3, 1.2, .5, 1), box-shadow .15s, border-color .15s; }
-.card.blank { width: 72px; padding-right: 7px; }
-.card .avatar { --size: 56px; border: 4px solid var(--ring); }
-.card-text { flex: 1; min-width: 0; transition: opacity .25s .1s; }
+.card { --radius: 16px; pointer-events: auto; position: absolute; left: 50%; top: 0; translate: -50%; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; gap: 5px; overflow: hidden; text-align: center; font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--edge); border-radius: var(--radius); padding: 5px 6px 0; cursor: pointer; animation: pop .35s cubic-bezier(.3, 1.4, .5, 1); transition: width .32s cubic-bezier(.3, 1.2, .5, 1), height .32s cubic-bezier(.3, 1.2, .5, 1), border-radius .32s, box-shadow .15s, border-color .15s; }
+.card.blank { width: 88px; height: 88px; border-radius: 50%; padding-inline: 0; }
+.card .avatar { --size: 76px; border: 3px solid var(--ring); }
+.card-text { width: 100%; line-height: 1.15; transition: opacity .25s .1s; }
 .card.blank .card-text { opacity: 0; }
-.card strong { font-weight: 600; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.card strong { font-size: 15px; font-weight: 600; line-height: 1.1; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .card small { display: block; font-size: 13px; color: var(--muted); }
 .card small:empty { display: none; }
+/* Long names take two lines, so they're set a little smaller to leave room for the years. */
+.card.long strong { font-size: 13.500px; line-height: 1.05; }
 .card:hover { border-color: var(--accent); }
 .card.selected { border-color: var(--accent); box-shadow: 0 0 0 4px rgb(var(--glow) / .25); }
 .card.target { border-color: var(--accent); box-shadow: 0 0 0 6px rgb(var(--glow) / .35); }
 .card.target.refused { border-color: var(--edge); box-shadow: 0 0 0 6px rgb(var(--shade) / .15); }
 .card.lifted { opacity: .35; }
+[data-person] { cursor: grab; -webkit-touch-callout: none; }
 .stage.dragging .card { cursor: grabbing; }
-[data-person] { -webkit-touch-callout: none; }
+
+/* From further away: names only, larger. From very far: just faces. */
+.world:is(.far, .tiny) .card small { display: none; }
+.world.far .card:not(.blank) strong { font-size: 21px; line-height: 1; }
+.world.far .card.long:not(.blank) strong { font-size: 16px; }
+.world.tiny .card:not(.blank) .card-text { display: none; }
+.world.tiny .card:not(.blank) .avatar { --size: 122px; }
+.world:is(.far, .tiny) .loose { font-size: 24px; margin-top: -10px; }
 
 /* Moving together keeps the selected card still while everything around it glides. */
 .glide, .glide .slot, .glide .loose { transition: transform .35s ease-out; }
@@ -94,10 +104,9 @@ hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 0; }
 @keyframes fade { from { opacity: 0; } }
 
 /* Spots around a card */
-.plus { width: 11px; height: 11px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-.handle { position: absolute; display: flex; align-items: center; gap: 6px; translate: -50% -50%; scale: var(--inv); height: 28px; padding: 0 11px 0 9px; border: 0; border-radius: 14px; background: var(--accent); color: var(--on-accent); font: inherit; font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; animation: fade .3s .1s backwards; }
-.handle.small { width: 28px; padding: 0; justify-content: center; }
-.handle:hover { background: var(--accent-dark); }
+.plus { width: 10px; height: 10px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.handle { position: absolute; display: flex; align-items: center; gap: 5px; translate: -50% -50%; scale: var(--inv); height: 26px; padding: 0 8px 0 7px; border: 1px solid var(--edge); border-radius: 13px; background: var(--surface); color: var(--accent-dark); box-shadow: 0 1px 3px rgb(var(--shade) / .14); font: inherit; font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; animation: fade .3s .1s backwards; }
+.handle:hover { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .ghost { position: absolute; z-index: 1; translate: -50% -50%; pointer-events: none; }
 .ghost .avatar { --size: 60px; box-shadow: 0 8px 24px rgb(var(--shade) / .35); }
 .ghost-hint { position: absolute; top: calc(100% + 8px); left: 50%; translate: -50%; white-space: nowrap; font-size: 13px; background: var(--notice); color: #fff; border-radius: 12px; padding: 2px 10px; }
@@ -108,6 +117,11 @@ hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 0; }
 .add-someone .avatar { --size: 44px; color: var(--accent); }
 .zoom { position: absolute; bottom: 16px; left: 16px; display: flex; gap: 6px; }
 .welcome { position: absolute; top: 28px; left: 50%; translate: -50%; width: max-content; max-width: calc(100% - 32px); text-align: center; color: var(--muted); pointer-events: none; text-wrap: balance; }
+.tip { position: absolute; bottom: 72px; left: 16px; display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100% - 32px); padding: 6px 8px 6px 16px; background: var(--surface); border: 1px solid var(--edge); border-radius: 20px; font-size: 14px; cursor: default; animation: fade .4s .6s backwards; }
+.tip button { flex: none; white-space: nowrap; font: inherit; font-weight: 600; color: var(--accent-dark); background: none; border: 0; border-radius: 14px; padding: 3px 10px; cursor: pointer; }
+.tip button:hover { background: var(--soft); }
+.tip .for-touch { display: none; }
+@media (hover: none) { .tip .for-touch { display: inline; } .tip .for-mouse { display: none; } }
 .blank-stage { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; text-align: center; padding: 24px; cursor: default; }
 
 /* Profile */
@@ -121,6 +135,7 @@ hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 0; }
 .hero .avatar { --size: 104px; }
 .hero h2 { width: 100%; font-size: 22px; margin-top: 8px; overflow-wrap: anywhere; }
 .work { width: 100%; color: var(--muted); }
+.portrait { border: 0; padding: 0; background: none; border-radius: 50%; cursor: zoom-in; }
 .add-portrait { position: relative; border: 0; padding: 0; border-radius: 50%; background: none; font: inherit; cursor: pointer; }
 .add-portrait > span:last-child { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 50%; font-size: 14px; font-weight: 500; color: var(--accent-dark); }
 .add-portrait .avatar:not(.empty) + span { inset: auto 0 -4px; margin: auto; width: max-content; background: var(--surface); border: 1px solid var(--edge); border-radius: 12px; padding: 0 10px; font-size: 13px; }
@@ -138,18 +153,34 @@ hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 0; }
 .editable:focus { outline: none; background: var(--bg); box-shadow: inset 0 -2px var(--accent); }
 .editable::placeholder { color: var(--muted); font-weight: 400; opacity: 1; }
 .editable.year { width: calc(4ch + 16px); }
-.editable.year:placeholder-shown { width: calc(5ch + 16px); }
+.editable.year:placeholder-shown { width: calc(7ch + 16px); }
+.popup .years { gap: 6px; }
+.popup .years .editable + span { margin-left: 4px; }
+.popup .years span + .editable { margin-left: -2px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { font: inherit; font-size: 14px; color: var(--accent-dark); background: none; border: 1px dashed var(--edge); border-radius: 14px; padding: 2px 11px; cursor: pointer; }
 .chip:hover { background: var(--soft); border-style: solid; }
 .role { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; color: var(--muted); }
 .more { border-top: 1px solid var(--line); padding-top: 10px; }
 .more summary { color: var(--muted); font-size: 14px; cursor: pointer; width: max-content; }
-.more[open] { display: grid; gap: 10px; }
-.more[open] summary { margin-bottom: 10px; }
-.more label { display: grid; grid-template-columns: 1fr 160px; align-items: center; }
-.more ul { margin: 6px 0; }
-.more li { display: flex; align-items: center; justify-content: space-between; list-style: none; overflow-wrap: anywhere; }
+.more[open] summary { margin-bottom: 12px; }
+.popup .more dl { gap: 12px; }
+.popup .more dd { gap: 6px; }
+.link-chip { display: inline-flex; align-items: center; gap: 5px; border-style: solid; color: inherit; padding-right: 4px; cursor: default; }
+.link-chip small { font-size: 13px; color: var(--muted); }
+.link-chip button { width: 20px; height: 20px; padding: 6px; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
+.link-chip button:hover { background: var(--danger); color: var(--surface); }
+.link-chip svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.popup .choices { align-items: center; gap: 2px; }
+.choices button { font: inherit; font-size: 14px; color: var(--muted); background: none; border: 0; border-radius: 12px; padding: 2px 9px; cursor: pointer; }
+.choices button:first-child { margin-left: -9px; }
+.choices button:hover { color: var(--ink); }
+.choices button[aria-pressed="true"] { background: var(--soft); color: var(--ink); font-weight: 600; }
+.choices button[aria-pressed="true"]:first-child { margin-left: 0; }
+.popup .own-gender { flex: 1; width: auto; min-width: 90px; font-size: 14px; margin: 0; }
+.own-gender:not(:placeholder-shown):not(:focus) { background: var(--soft); border-radius: 12px; font-weight: 600; }
+.delete { font: inherit; font-size: 14px; color: var(--danger); background: none; border: 0; padding: 0; margin-top: 16px; cursor: pointer; }
+.delete:hover { text-decoration: underline; }
 .sentence { display: grid; gap: 8px; }
 
 @media (prefers-reduced-motion: reduce) {
@@ -210,6 +241,8 @@ dialog form, .stack { display: grid; gap: 14px; }
 /* Temporary design picker */
 .designs { position: fixed; z-index: 1; bottom: 16px; left: 50%; translate: -50%; display: flex; gap: 2px; padding: 4px; border-radius: 22px; background: var(--notice); max-width: calc(100vw - 24px); overflow-x: auto; font: 14px "Segoe UI", system-ui, sans-serif; }
 .designs button { font: inherit; white-space: nowrap; color: #fff; background: none; border: 0; border-radius: 18px; padding: 6px 13px; cursor: pointer; }
+.designs select { font: inherit; width: auto; color: #fff; background: none; border: 0; border-radius: 18px; padding: 6px 8px; cursor: pointer; }
+.designs option { color: #222; background: #fff; }
 .designs button[aria-pressed="true"] { background: #fff; color: #222; }
 
 .toast { background: var(--notice); color: #fff; padding: 10px 16px; border-radius: 6px; display: flex; gap: 16px; }
@@ -222,6 +255,7 @@ dialog form, .stack { display: grid; gap: 14px; }
   .search { flex: 1 1 140px; }
   .toast-area { top: 124px; bottom: auto; }
   .add-someone small { display: none; }
+  .tip { bottom: 134px; }
   .designs { bottom: 84px; }
   .designs button { padding: 6px 10px; }
 }

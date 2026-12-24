@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import type { FamilyData, Role } from '../src/types';
 import * as F from '../src/lib/family';
 import { layoutTree } from '../src/lib/layout';
-import { focusBox, handlesFor, targetAt } from '../src/lib/placement';
+import { fit, open } from '../src/lib/camera';
+import { bestConnected, focusBox, handlesFor, targetAt } from '../src/lib/placement';
 import { mockDatabase } from '../src/lib/mockData';
 
 const demo = () => mockDatabase().trees[0];
@@ -105,10 +106,10 @@ test('spots around a card match what is possible', () => {
   assert.deepEqual(spots('iris'), ['child-', 'parent', 'sibling', 'spouse']);
 
   const { x, y } = layout.pos.peter, at = (dx: number, dy: number) => targetAt(t, layout, 'iris', x + dx, y + layout.H / 2 + dy);
-  assert.equal(at(0, -70)?.spot, 'parent');
-  assert.equal(at(80, -60)?.spot, 'sibling');
+  assert.equal(at(0, -80)?.spot, 'parent');
+  assert.equal(at(70, -90)?.spot, 'sibling');
   assert.equal(at(-120, 0)?.spot, 'spouse');
-  assert.deepEqual(at(0, 70), { id: 'peter', spot: 'child', otherParentId: 'margaret' });
+  assert.deepEqual(at(0, 80), { id: 'peter', spot: 'child', otherParentId: 'margaret' });
   assert.equal(at(-600, 0), null);
 
   const wide = focusBox(t, layout, 'anna', 1, true, 5000), tight = focusBox(t, layout, 'anna', 1, true, 300);
@@ -157,4 +158,34 @@ test('lines to children are straight or make a clear turn, never a tiny kink', (
     const step = Math.abs(p.from.x - p.to.x);
     assert.ok(step < 0.5 || step > 40, `${p.id} steps sideways by ${step}`);
   }
+});
+
+test('add buttons never cover a card or each other', () => {
+  const t = demo(), layout = layoutTree(t), { pos, W, H } = layout;
+  for (const { id } of t.people) {
+    const boxes = handlesFor(t, layout, id, 0.9).map(h => ({ l: h.x - 40, r: h.x + 40, t: h.y - 14, b: h.y + 14 }));
+    for (const [i, a] of boxes.entries()) {
+      for (const p of Object.values(pos)) assert.ok(a.r <= p.x - W / 2 || a.l >= p.x + W / 2 || a.b <= p.y || a.t >= p.y + H, `${id} covers a card`);
+      for (const b of boxes.slice(i + 1)) assert.ok(a.r <= b.l || a.l >= b.r || a.b <= b.t || a.t >= b.b, `${id} has overlapping buttons`);
+    }
+  }
+});
+
+test('opens on the whole tree when readable, otherwise close up on one family', () => {
+  const t = demo(), layout = layoutTree(t), big = { width: 1360, height: 750 }, phone = { width: 390, height: 680 };
+  const family = focusBox(t, layout, 'anna', 0.8, false, phone.width - 32);
+  assert.deepEqual(open(big, layout.bounds, family), fit(big, layout.bounds));
+  const cam = open(phone, layout.bounds, family), x = cam.x + layout.pos.anna.x * cam.k;
+  assert.ok(cam.k >= 0.8 && x > 0 && x < phone.width);
+  assert.ok(['anna', 'margaret', 'thomas'].includes(bestConnected(t)!));
+});
+
+test('any gender works, and is never overwritten', () => {
+  const t = demo(), claire = F.person(t, 'claire');
+  F.updatePerson(t, 'claire', { gender: 'Non-binary' });
+  assert.equal(F.roleName('child', claire), 'child');
+  F.addRelationship(t, { personId: 'owen', role: 'wife', relativeId: 'claire' });
+  assert.equal(claire.gender, 'Non-binary');
+  F.updatePerson(t, 'claire', { gender: 'Female' });
+  assert.equal(F.roleName('child', claire), 'daughter');
 });

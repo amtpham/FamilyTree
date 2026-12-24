@@ -15,7 +15,7 @@ export interface Layout {
   generation: Record<string, number>; // 0 is the oldest; people with no relationships are left out
   paths: Path[];
   bounds: { left: number; right: number; top: number; bottom: number };
-  looseTop: number | null;
+  looseAt: Point | null; // where the "Not connected yet" label goes
   W: number;
   H: number;
 }
@@ -23,7 +23,10 @@ interface Block { order: string[]; width: number; x: number }
 interface Union { parents: string[]; kids: string[]; row: number; lane: number }
 
 // GAP matches COUPLE_GAP so that children line up under their parents instead of a few pixels off.
-const W = 200, H = 72, GAP = 40, COUPLE_GAP = 40, LANE = 14, CORNER = 12;
+// Trees run out of width long before height, so cards are upright: portrait on top, name below.
+const W = 136, H = 136, GAP = 28, COUPLE_GAP = 28, LANE = 14, CORNER = 12;
+const FACE = 44; // the middle of the portrait, where lines leave a card. A blank circle has the same middle.
+const ROW_GAP = 68, BUS = 30; // space between generations, and how far down it lines run sideways
 const avg = (a: number[]) => a.reduce((s, n) => s + n, 0) / a.length;
 
 // Down, across, down, with rounded corners. Always the same commands, so it can be animated.
@@ -79,15 +82,16 @@ export function layoutTree(tree: FamilyData): Layout {
     bottom = Math.max(bottom, box.bottom);
   }
 
-  // People with no relationships yet go in rows underneath.
-  let looseTop: number | null = null;
-  if (loose.length) {
-    looseTop = groups.length ? bottom + 90 : 0;
-    const cols = Math.max(4, Math.floor((left - 80 + GAP) / (W + GAP)));
-    const start = looseTop;
+  // People with no relationships yet stand beside the tree, in columns about as tall as it is.
+  let looseAt: Point | null = null;
+  if (groups.length && loose.length) {
+    looseAt = { x: left, y: 0 };
+    const perColumn = Math.max(1, Math.floor((bottom - 32 + GAP) / (H + GAP)));
     loose.forEach((id, i) => {
-      pos[id] = { x: W / 2 + (i % cols) * (W + GAP), y: start + Math.floor(i / cols) * (H + GAP) };
+      pos[id] = { x: left + W / 2 + Math.floor(i / perColumn) * (W + GAP), y: 32 + (i % perColumn) * (H + GAP) };
     });
+  } else {
+    loose.forEach((id, i) => { pos[id] = { x: W / 2 + (i % 5) * (W + GAP), y: Math.floor(i / 5) * (H + GAP) }; });
   }
 
   const all = Object.values(pos);
@@ -95,7 +99,7 @@ export function layoutTree(tree: FamilyData): Layout {
     left: Math.min(...all.map(p => p.x)) - W / 2, right: Math.max(...all.map(p => p.x)) + W / 2,
     top: 0, bottom: Math.max(...all.map(p => p.y)) + H,
   } : { left: 0, right: 0, top: 0, bottom: 0 };
-  return { pos, generation, paths, bounds, looseTop: groups.length ? looseTop : null, W, H };
+  return { pos, generation, paths, bounds, looseAt, W, H };
 
   function layoutGroup(ids: string[], originX: number) {
     const gen = Object.fromEntries(ids.map(id => [id, 0]));
@@ -217,7 +221,7 @@ export function layoutTree(tree: FamilyData): Layout {
     // Lines start midway between the parents, or directly above a child who is nearly there already:
     // a slightly off-centre straight line looks better than a tiny kink.
     const srcX = (u: Union) => {
-      const middle = avg(u.parents.map(p => x[p])), slack = u.parents.length > 1 ? COUPLE_GAP / 2 - 3 : 28;
+      const middle = avg(u.parents.map(p => x[p])), slack = u.parents.length > 1 ? COUPLE_GAP / 2 - 3 : 24;
       const near = u.kids.map(k => x[k]).sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle))[0];
       return Math.abs(near - middle) <= slack ? near : middle;
     };
@@ -233,7 +237,7 @@ export function layoutTree(tree: FamilyData): Layout {
     }
     const top: number[] = [];
     let y = 0;
-    rows.forEach((_, i) => { top.push(y); y += H + 60 + Math.max(0, lanes[i].length - 1) * LANE; });
+    rows.forEach((_, i) => { top.push(y); y += H + ROW_GAP + Math.max(0, lanes[i].length - 1) * LANE; });
     ids.forEach(id => {
       generation[id] = gen[id] - base;
       pos[id] = { x: x[id], y: top[generation[id]] };
@@ -245,8 +249,8 @@ export function layoutTree(tree: FamilyData): Layout {
       const A = pos[a], B = pos[b], kind = married ? 'spouse' : 'partner';
       const adjacent = A.y === B.y && Math.abs(Math.abs(A.x - B.x) - W - COUPLE_GAP) < 1;
       if (adjacent || A.y !== B.y) {
-        paths.push({ d: `M${A.x} ${A.y + H / 2}L${B.x} ${B.y + H / 2}`, kind, id: `couple-${key}`, from: A, to: B });
-        joined[key] = Math.max(A.y, B.y) + (adjacent ? H / 2 : H);
+        paths.push({ d: `M${A.x} ${A.y + FACE}L${B.x} ${B.y + FACE}`, kind, id: `couple-${key}`, from: A, to: B });
+        joined[key] = Math.max(A.y, B.y) + FACE;
       } else {
         const by = A.y + H + 12; // other spouses sit in between: loop underneath
         paths.push({ d: `M${A.x} ${A.y + H}V${by}H${B.x}V${B.y + H}`, kind, id: `couple-${key}`, from: A, to: B });
@@ -255,8 +259,8 @@ export function layoutTree(tree: FamilyData): Layout {
     }
     for (const [key, u] of unions) {
       const sx = srcX(u);
-      const sy = u.parents.length > 1 ? joined[key] : pos[u.parents[0]].y + H;
-      const bus = top[u.row] + H + 32 + u.lane * LANE;
+      const sy = u.parents.length > 1 ? joined[key] : pos[u.parents[0]].y + FACE;
+      const bus = top[u.row] + H + BUS + u.lane * LANE;
       for (const k of u.kids) {
         paths.push({ d: elbow(sx, sy, bus, pos[k].x, pos[k].y), kind: 'child', id: `child-${k}`, from: { x: sx, y: sy }, to: pos[k] });
       }

@@ -29,14 +29,28 @@ It is currently a **local prototype with mock data**, for fast feedback. Prefer 
 - Existing members can be dragged too. As a child or sibling they leave their old parents; as a partner or parent they keep existing ties. Their partner and children come with them. Dropping beside a sibling changes the order.
 - Changes are undoable from a message instead of asking for confirmation.
 
+**Gender**
+- Be inclusive. Gender is optional free text, with Female and Male as shortcuts. Anyone else gets neutral family words (parent, child, sibling), and choosing a relationship never overwrites a gender someone has set.
+
 **Photos**
 - Every card shows a main picture. Without one, a drawn character is used (liked: cozy and welcoming). Characters avoid skin tones on purpose.
 - Albums support adding, removing (X on hover, or in the enlarged view) and drag to reorder. The first photo is the main one.
 
+**Reading the tree**
+- Cards are upright, portrait above name, because trees run out of width before height. Faces and names come first.
+- The tree opens whole if it's comfortable to read, otherwise close up on the owner's family. "Fit" always shows everything. Zooming out hides the years and enlarges names, then shows faces only.
+- The + buttons are quiet, always labelled, and never cover a card or each other. A test covers this.
+- People who aren't connected yet stand beside the tree.
+- A profile shows years as two fields side by side, like "1988 – present". A blank second field means the person is living.
+
 **Look**
-- Direction: **regal and clean**, still cozy. "Regal" is the default design; the picker at the bottom of the screen is temporary, for comparing options.
+- Direction: **neutral but cozy**, with broad appeal. Keep the frame quiet and let soft colour come from the people: portraits, clothes and cards. Avoid strong motifs; Regal, Quilt, Orchard, Starlight and Postcards were liked in parts but lean too far one way.
+- **Hearth** is the theme being iterated on, and the default: Garden's typeface (Figtree) and full-colour cards, Clay's warm accent, a soft oat background instead of white. Full-colour cards were compared with a colour tab at the top.
+- Hearth has light and dark versions, following the device until someone chooses, over a soft paper grain that should be felt more than seen. Rejected backgrounds: plain white, leaves, flecks, linen, dots, waves and a glow. Dark means warm cocoa, not near-black.
+- The picker at the bottom is temporary. Remove it and the other themes once Hearth is confirmed.
 - Rejected: a handwritten or cursive style (illegible, too casual), and colouring by surname.
 - Colour shows generation, with no legend.
+- In Regal and the neutral designs, every connector line looks the same. A double line for marriages was tried and rejected as unnecessary.
 - Connector lines have slightly rounded corners, less than the Orchard design, and must never have tiny kinks. A test covers this.
 
 ## Still open

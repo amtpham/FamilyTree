@@ -46,7 +46,7 @@ export default function Character({ person }: { person: Person }) {
   const age = person.born ? (person.died ?? new Date().getFullYear()) - person.born : 35;
   const old = age >= 60, child = age < 13;
 
-  let hair: Hair = pick(STYLES[person.gender], 2);
+  let hair: Hair = pick(STYLES[person.gender as keyof typeof STYLES] ?? STYLES[''], 2);
   if (age < 4) hair = 'tuft';
   else if (child && person.gender === 'female') hair = pick(['pigtails', 'bob'] as const, 2);
   else if (old && person.gender === 'male' && seed % 2) hair = 'balding';

@@ -16,8 +16,20 @@ export const roomBeside = (stage: Size) => (isNarrow(stage) ? stage.width : stag
 
 export function fit(stage: Size, { left, right, top, bottom }: Box): Camera {
   const w = right - left, h = bottom - top;
-  const k = clamp(Math.min((stage.width - 64) / (w || 1), (stage.height - 120) / (h || 1)), 0.2, 1);
+  const k = clamp(Math.min((stage.width - 64) / (w || 1), (stage.height - 100) / (h || 1)), 0.2, 1);
   return { k, x: (stage.width - w * k) / 2 - left * k, y: Math.max(32, (stage.height - h * k) / 2 - 20) };
+}
+
+// Smallest zoom at which faces and names are comfortable to read.
+export const COMFORTABLE = 0.8;
+
+// The opening view: the whole tree if it's comfortable to read, otherwise close up on one family.
+export function open(stage: Size, whole: Box, family: Box): Camera {
+  const all = fit(stage, whole);
+  if (all.k >= COMFORTABLE) return all;
+  const close = fit(stage, family);
+  const k = Math.max(close.k, COMFORTABLE);
+  return { k, x: stage.width / 2 - (family.left + family.right) / 2 * k, y: stage.height / 2 - 10 - (family.top + family.bottom) / 2 * k };
 }
 
 export function zoomAt(cam: Camera, factor: number, cx: number, cy: number): Camera {

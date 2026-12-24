@@ -95,7 +95,8 @@ export function Gallery({ person, canEdit, adding }: { person: Person; canEdit: 
         onDragStart={() => setSorting(true)} onDragEnd={drop} onDragCancel={() => setSorting(false)}>
         <SortableContext items={photos} strategy={rectSortingStrategy} disabled={!canEdit}>
           <div className={sorting ? 'gallery sorting' : 'gallery'}>
-            {photos.map((photo, i) => (
+            {/* Viewers already see the main picture at the top of the profile. */}
+            {photos.map((photo, i) => (canEdit || i > 0) && (
               <Thumb key={photo.id} person={person} index={i} canEdit={canEdit} onView={() => setViewing(i)} />
             ))}
             {canEdit && (
@@ -105,7 +106,7 @@ export function Gallery({ person, canEdit, adding }: { person: Person; canEdit: 
         </SortableContext>
       </DndContext>
       {viewing !== null && photos.length > 0 && (
-        <PhotoViewer person={person} index={Math.min(viewing, photos.length - 1)} onMove={setViewing} canEdit={canEdit} onClose={() => setViewing(null)} />
+        <PhotoViewer person={person} startAt={viewing} canEdit={canEdit} onClose={() => setViewing(null)} />
       )}
     </>
   );
@@ -136,11 +137,12 @@ function Thumb({ person, index, canEdit, onView }: { person: Person; index: numb
   );
 }
 
-function PhotoViewer({ person, index, onMove, canEdit, onClose }: {
-  person: Person; index: number; onMove: (index: number) => void; canEdit: boolean; onClose: () => void;
+export function PhotoViewer({ person, startAt = 0, canEdit, onClose }: {
+  person: Person; startAt?: number; canEdit: boolean; onClose: () => void;
 }) {
   const ui = useUi();
-  const count = person.photos.length, photo = person.photos[index];
+  const [at, onMove] = useState(startAt);
+  const count = person.photos.length, index = Math.min(at, count - 1), photo = person.photos[index];
   const step = (by: number) => onMove((index + by + count) % count);
 
   function remove() {

@@ -15,5 +15,4 @@ const noop = () => {};
 export const UiContext = createContext<Ui>({ openDialog: noop, notify: noop, edit: noop, changeWithUndo: noop });
 export const useUi = () => useContext(UiContext);
 
-export const capital = (s: string) => s[0].toUpperCase() + s.slice(1);
 export const errorText = (err: unknown) => (err instanceof Error ? err.message : 'Something went wrong. Try again.');

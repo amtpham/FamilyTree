@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { restoreTree, updateTree, useAccount, useSharedTree } from './lib/store';
-import { setTheme, type Theme, THEMES, useTheme } from './theme';
+import { EARLIER, NEUTRAL, setLook, setTheme, type Theme, useLook, useTheme } from './theme';
 import type { Tree, User } from './types';
 import { type DialogState, errorText, type Ui, UiContext } from './ui';
 import ConnectForm from './components/ConnectForm';
@@ -24,12 +24,19 @@ export default function App() {
 }
 
 function DesignPicker() {
-  const theme = useTheme();
+  const theme = useTheme(), look = useLook();
   return (
     <div className="designs" role="group" aria-label="Try a design">
-      {(Object.keys(THEMES) as Theme[]).map(t => (
-        <button key={t} aria-pressed={t === theme} onClick={() => setTheme(t)}>{THEMES[t]}</button>
+      {(Object.keys(NEUTRAL) as Theme[]).map(t => (
+        <button key={t} aria-pressed={t === theme} onClick={() => setTheme(t)}>{NEUTRAL[t as keyof typeof NEUTRAL]}</button>
       ))}
+      <select aria-label="Earlier designs" value={theme in EARLIER ? theme : ''} onChange={e => setTheme(e.target.value as Theme)}>
+        <option value="" disabled>Earlier</option>
+        {Object.entries(EARLIER).map(([t, label]) => <option key={t} value={t}>{label}</option>)}
+      </select>
+      {theme === 'hearth' && (
+        <button aria-pressed={look.mode === 'dark'} onClick={() => setLook({ mode: look.mode === 'dark' ? 'light' : 'dark' })}>Dark</button>
+      )}
     </div>
   );
 }
@@ -80,7 +87,7 @@ function Editor({ user, tree }: { user: User; tree: Tree }) {
   return (
     <UiContext value={ui}>
       <Header user={user} tree={tree} onFind={find} />
-      <TreeScreen tree={tree} selected={selected} finds={finds} onSelect={setSelected} canEdit />
+      <TreeScreen tree={tree} selected={selected} finds={finds} onSelect={setSelected} canEdit home={user.name} />
       {dialog?.type === 'connect' && person && <ConnectForm tree={tree} me={person} onClose={close} />}
       {dialog?.type === 'share' && <ShareDialog tree={tree} onClose={close} />}
       <div className="toast-area" role="status">

@@ -1,4 +1,6 @@
-export type Gender = '' | 'female' | 'male';
+// '' is not set, and people can type anything. Only 'female' and 'male' have their own family words
+// (mother, son...); everyone else gets the neutral ones (parent, child...).
+export type Gender = string;
 
 export interface Person {
   id: string;

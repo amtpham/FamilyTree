@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { addRelative, displayName, lifespan, parentsOf, partnersOf, person, ROLE_NAMES } from '../lib/family';
+import { addRelative, displayName, lifespan, parentsOf, partnersOf, person, ROLE_NAMES, ROLES } from '../lib/family';
 import type { Person, Role, Tree } from '../types';
 import { useUi } from '../ui';
 import { FormDialog } from './Form';
@@ -10,7 +10,8 @@ export default function ConnectForm({ tree, me, onClose }: { tree: Tree; me: Per
   const others = tree.people.filter(p => p.id !== me.id).sort((a, b) => displayName(a).localeCompare(displayName(b)));
   const [role, setRole] = useState<Role>('parent');
   const [otherId, setOtherId] = useState(others[0]?.id ?? '');
-  const roles = ROLE_NAMES.filter(r => !me.gender || !isOpposite(r, me));
+  // Offer every word until a gender is set, then the matching ones and the neutral ones.
+  const roles = ROLE_NAMES.filter(r => !me.gender || !ROLES[r].gender || ROLES[r].gender === me.gender);
 
   function save() {
     // A child of someone with one partner is assumed to be the couple's, unless they already have a parent.
@@ -35,6 +36,3 @@ export default function ConnectForm({ tree, me, onClose }: { tree: Tree; me: Per
     </FormDialog>
   );
 }
-
-const FEMALE: Role[] = ['mother', 'wife', 'daughter', 'sister'], MALE: Role[] = ['father', 'husband', 'son', 'brother'];
-const isOpposite = (role: Role, p: Person) => (p.gender === 'female' ? MALE : FEMALE).includes(role);

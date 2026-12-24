@@ -79,7 +79,8 @@ function isAncestor(tree: FamilyData, ancestorId: string, id: string) {
 
 // The word for `p` in a relationship of this kind, e.g. ('child', female) -> 'daughter'.
 export function roleName(kind: Kind, p: Person): Role {
-  return ROLE_NAMES.find(r => ROLES[r].kind === kind && ROLES[r].gender === (p.gender || undefined))!;
+  const ofKind = ROLE_NAMES.filter(r => ROLES[r].kind === kind);
+  return ofKind.find(r => ROLES[r].gender === p.gender) ?? ofKind.find(r => !ROLES[r].gender)!;
 }
 
 export function relativesOf(tree: FamilyData, id: string): Record<Kind, Person[]> {
@@ -101,6 +102,7 @@ export function addPerson(tree: FamilyData, fields: PersonFields): string {
 
 export function updatePerson(tree: FamilyData, id: string, fields: PersonFields) {
   const next = { ...person(tree, id), ...fields, id };
+  if (/^(fe)?male$/i.test(next.gender)) next.gender = next.gender.toLowerCase();
   if (next.born && next.died && next.died < next.born) throw new Error('The death year is before the birth year.');
   Object.assign(person(tree, id), next);
 }
@@ -150,7 +152,7 @@ export function addRelationship(tree: FamilyData, { personId, role, relativeId, 
   const { kind, gender } = ROLES[role];
   const me = person(tree, personId), rel = person(tree, relativeId);
   if (personId === relativeId) throw new Error('Choose a different person.');
-  if (gender && rel.gender && rel.gender !== gender) {
+  if (gender && ['female', 'male'].includes(rel.gender) && rel.gender !== gender) {
     throw new Error(`${firstName(rel)} is recorded as ${rel.gender}. Choose a different relationship, or edit ${firstName(rel)} first.`);
   }
   if (kind === 'parent') addParentLink(tree, relativeId, personId);
@@ -175,7 +177,7 @@ export function addRelationship(tree: FamilyData, { personId, role, relativeId, 
       theirs.forEach(p => addParentLink(tree, p, personId));
     }
   }
-  if (gender) rel.gender = gender;
+  if (gender && !rel.gender) rel.gender = gender;
 }
 
 // Puts someone in a spot next to `personId`: a new blank person, or `relativeId` if they're already here.
