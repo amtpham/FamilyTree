@@ -72,7 +72,6 @@ It's a side project: everything should run on **free plans**. It runs on Cloudfl
 
 ## Still open
 
-- Automatic deploys from GitHub (Cloudflare Workers Builds) are wanted but not set up. The GitHub repo is public.
 - Photo captions, cropping the main picture, full dates instead of years.
 - A person can have at most two parents; adoptive and step-parents aren't modelled.
 
@@ -88,7 +87,7 @@ npm run deploy     # tests, builds, updates the live databases, then publishes
 
 In a new Git worktree, run `npm install` first. Browser data belongs to the address **and port**, so a second dev server starts with fresh demo data.
 
-`npm run dev` also runs the Worker, with a local database in `.wrangler/`. Nothing reaches the live site until you deploy. Don't add `preview_database_id` to `wrangler.jsonc`: the Vite plugin deploys with it in place of the real database.
+`npm run dev` also runs the Worker, with a local database in `.wrangler/`. **Every push to `main` goes live**: Cloudflare Workers Builds runs `npm run deploy`, and a failed step leaves the current site up. Keep unfinished work on a branch. The GitHub repo is public. Don't add `preview_database_id` to `wrangler.jsonc`: the Vite plugin deploys with it in place of the real database.
 
 React and TypeScript (strict) with Vite. `localStorage` holds only the tree's code. Photos and trees from before the backend are copied to the server when opened, and stay in the browser as a backup.
 
