@@ -1,32 +1,17 @@
-// Drawn stand-ins for photos, so the demo family has pictures without using real people.
+// Drawn stand-ins for photos, so some of the demo family have pictures without using real people.
 import type { Photo } from '../types';
 
-type Hair = 'short' | 'long' | 'bun' | 'curly' | 'balding';
+type Hair = 'short' | 'long' | 'bun' | 'balding';
 interface Look { skin: string; hair: string; style: Hair; top: string; back: string; glasses?: boolean; beard?: boolean }
 
-const FAIR = '#f0c9a8', TAN = '#d9a57c', BROWN = '#a9714b';
-const GREY = '#c9c8c5', WHITE = '#ecebe7', DARK = '#33261f', CHESTNUT = '#6f4527', SAND = '#b98b4e', GINGER = '#ad5a2b';
+const FAIR = '#f0c9a8', TAN = '#d9a57c';
+const GREY = '#c9c8c5', WHITE = '#ecebe7', CHESTNUT = '#6f4527';
 
 const looks: Record<string, Look> = {
   walter: { skin: FAIR, hair: WHITE, style: 'balding', top: '#5b7a63', back: '#d5e0d3', glasses: true },
-  ruth: { skin: FAIR, hair: GREY, style: 'bun', top: '#8c5a7b', back: '#e6d9e2', glasses: true },
-  joseph: { skin: TAN, hair: WHITE, style: 'short', top: '#3f5573', back: '#d6dfe9', beard: true },
   elena: { skin: TAN, hair: GREY, style: 'bun', top: '#c2703d', back: '#f0dfcf' },
   thomas: { skin: FAIR, hair: GREY, style: 'short', top: '#2f7f8c', back: '#d2e5e8', beard: true },
-  sofia: { skin: TAN, hair: DARK, style: 'long', top: '#b34a6e', back: '#efd8e0' },
-  margaret: { skin: FAIR, hair: GREY, style: 'curly', top: '#6a5fae', back: '#dedbee' },
-  peter: { skin: FAIR, hair: CHESTNUT, style: 'short', top: '#7b6a5c', back: '#e5dfd8' },
-  george: { skin: BROWN, hair: GREY, style: 'balding', top: '#4f8a4b', back: '#d9e6d7', beard: true },
-  daniel: { skin: TAN, hair: DARK, style: 'curly', top: '#e8e6e0', back: '#e3cdbb' },
-  priya: { skin: BROWN, hair: DARK, style: 'bun', top: '#a58a1f', back: '#ece4c4', glasses: true },
-  claire: { skin: FAIR, hair: GINGER, style: 'long', top: '#33404a', back: '#d8dee2' },
-  owen: { skin: TAN, hair: DARK, style: 'short', top: '#4a74b8', back: '#d7e0ef' },
   anna: { skin: TAN, hair: CHESTNUT, style: 'long', top: '#1f6f78', back: '#cfe4e4' },
-  chris: { skin: FAIR, hair: SAND, style: 'short', top: '#a8443a', back: '#efd9d4', beard: true },
-  ben: { skin: TAN, hair: CHESTNUT, style: 'curly', top: '#46608a', back: '#d8e0ea' },
-  maya: { skin: BROWN, hair: DARK, style: 'long', top: '#d08a3c', back: '#f3e3cd' },
-  nora: { skin: FAIR, hair: SAND, style: 'bun', top: '#e0b13c', back: '#cfe4ee' },
-  theo: { skin: FAIR, hair: SAND, style: 'curly', top: '#5e9c76', back: '#e9e2cf' },
 };
 
 const svg = (w: number, h: number, body: string) =>
@@ -37,7 +22,6 @@ function portrait({ skin, hair, style, top, back, glasses, beard }: Look) {
     short: '', balding: '',
     long: `<path d="M34 52c0-20 11-31 26-31s26 11 26 31v36H34z" fill="${hair}"/>`,
     bun: `<circle cx="60" cy="17" r="11" fill="${hair}"/>`,
-    curly: `<g fill="${hair}"><circle cx="38" cy="45" r="11"/><circle cx="82" cy="45" r="11"/><circle cx="45" cy="31" r="12"/><circle cx="75" cy="31" r="12"/><circle cx="60" cy="26" r="13"/></g>`,
   }[style];
   const fringe = style === 'balding'
     ? `<path d="M37 54c-2-8 0-14 4-18l1 14zM83 54c2-8 0-14-4-18l-1 14z" fill="${hair}"/>`

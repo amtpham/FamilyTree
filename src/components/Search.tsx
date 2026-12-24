@@ -1,5 +1,5 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
-import { fullName, lifespan } from '../lib/family';
+import { displayName, lifespan } from '../lib/family';
 import type { Tree } from '../types';
 import { Avatar } from './Photos';
 
@@ -13,8 +13,8 @@ export default function Search({ tree, onFind }: { tree: Tree; onFind: (personId
   const [active, setActive] = useState(0);
   const list = useRef<HTMLUListElement>(null);
   const matches = tree.people
-    .filter(p => plain(fullName(p)).includes(plain(query)))
-    .sort((a, b) => fullName(a).localeCompare(fullName(b)));
+    .filter(p => plain(displayName(p)).includes(plain(query)))
+    .sort((a, b) => displayName(a).localeCompare(displayName(b)));
 
   useEffect(() => { list.current?.children[active]?.scrollIntoView({ block: 'nearest' }); }, [active, open]);
 
@@ -48,7 +48,7 @@ export default function Search({ tree, onFind }: { tree: Tree; onFind: (personId
               <li key={p.id} id={`result-${p.id}`} role="option" aria-selected={i === active}
                 onMouseMove={() => setActive(i)} onClick={() => pick(p.id)}>
                 <Avatar person={p} />
-                <span><strong>{fullName(p)}</strong><small>{lifespan(p)}</small></span>
+                <span><strong>{displayName(p)}</strong><small>{lifespan(p)}</small></span>
               </li>
             ))}
           </ul>

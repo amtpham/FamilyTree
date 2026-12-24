@@ -4,19 +4,20 @@ import {
 import { rectSortingStrategy, SortableContext, sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { type ChangeEvent, useRef, useState } from 'react';
-import { addPhotos, fullName, movePhoto, removePhoto } from '../lib/family';
+import { addPhotos, displayName, movePhoto, removePhoto } from '../lib/family';
 import { savePhoto, usePhotoUrl } from '../lib/photos';
 import { updateTree } from '../lib/store';
 import type { Person, Photo } from '../types';
 import { errorText, useUi } from '../ui';
+import Character from './Character';
 import { Dialog } from './Form';
 
-// Someone's main picture, or their initials. Decorative: their name is always next to it.
+// Someone's main picture, or a drawn character once they have a name. Decorative: their name is always next to it.
 export function Avatar({ person }: { person: Person }) {
   const url = usePhotoUrl(person.photos[0]);
   return (
-    <span className="avatar" aria-hidden="true">
-      {url ? <img src={url} alt="" draggable={false} /> : [person.first, person.last].map(n => [...n][0]).join('')}
+    <span className={url || person.first ? 'avatar' : 'avatar empty'} aria-hidden="true">
+      {url ? <img src={url} alt="" draggable={false} /> : person.first && <Character person={person} />}
     </span>
   );
 }
@@ -26,38 +27,11 @@ function PhotoImage({ photo, alt }: { photo: Photo; alt: string }) {
   return url ? <img src={url} alt={alt} draggable={false} /> : null;
 }
 
-// Thumbnails of every photo; clicking one opens the viewer. Editors can add, remove and drag to reorder.
-export function Gallery({ person, canEdit }: { person: Person; canEdit: boolean }) {
+// Picking and saving photos. Render `input` once, and call `pick` to open the file chooser.
+export function useAddPhotos(person: Person) {
   const ui = useUi();
   const input = useRef<HTMLInputElement>(null);
-  const [viewing, setViewing] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
-  const [sorting, setSorting] = useState(false);
-  const { photos } = person;
-
-  // Small thresholds, so a click still opens a photo and a swipe still scrolls.
-  const sensors = useSensors(
-    useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
-    // Space picks a photo up; Enter is left alone because it opens the photo.
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-      keyboardCodes: { start: ['Space'], cancel: ['Escape'], end: ['Space', 'Enter', 'Tab'] },
-    }),
-  );
-  function drop({ active, over }: DragEndEvent) {
-    setSorting(false);
-    if (!over || over.id === active.id) return;
-    const to = photos.findIndex(p => p.id === over.id);
-    ui.changeWithUndo(t => movePhoto(t, person.id, String(active.id), to), to === 0 ? 'Main picture changed' : 'Photos reordered');
-  }
-  const place = (id: string | number) => `position ${photos.findIndex(p => p.id === id) + 1} of ${photos.length}`;
-  const announcements: Announcements = {
-    onDragStart: ({ active }) => `Picked up the photo in ${place(active.id)}.`,
-    onDragOver: ({ over }) => (over ? `Over ${place(over.id)}.` : undefined),
-    onDragEnd: ({ over }) => (over ? `Dropped in ${place(over.id)}.` : 'Photo put back.'),
-    onDragCancel: () => 'Photo put back.',
-  };
 
   async function add(e: ChangeEvent<HTMLInputElement>) {
     const files = [...(e.target.files ?? [])];
@@ -76,6 +50,44 @@ export function Gallery({ person, canEdit }: { person: Person; canEdit: boolean 
     } catch (err) { ui.notify(errorText(err)); }
   }
 
+  return {
+    busy,
+    pick: () => input.current?.click(),
+    input: <input ref={input} type="file" accept="image/*" multiple hidden onChange={add} />,
+  };
+}
+
+// Thumbnails of every photo; clicking one opens the viewer. Editors can add, remove and drag to reorder.
+export function Gallery({ person, canEdit, adding }: { person: Person; canEdit: boolean; adding: ReturnType<typeof useAddPhotos> }) {
+  const ui = useUi();
+  const [viewing, setViewing] = useState<number | null>(null);
+  const [sorting, setSorting] = useState(false);
+  const { photos } = person;
+
+  // Small thresholds, so a click still opens a photo and a swipe still scrolls.
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
+    // Space picks a photo up; Enter is left alone because it opens the photo.
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+      keyboardCodes: { start: ['Space'], cancel: ['Escape'], end: ['Space', 'Enter', 'Tab'] },
+    }),
+  );
+  function drop({ active, over }: DragEndEvent) {
+    setSorting(false);
+    if (!over || over.id === active.id) return;
+    const to = photos.findIndex(p => p.id === over.id);
+    ui.changeWithUndo(t => movePhoto(t, person.id, String(active.id), to), () => to === 0 ? 'Main picture changed' : 'Photos reordered');
+  }
+  const place = (id: string | number) => `position ${photos.findIndex(p => p.id === id) + 1} of ${photos.length}`;
+  const announcements: Announcements = {
+    onDragStart: ({ active }) => `Picked up the photo in ${place(active.id)}.`,
+    onDragOver: ({ over }) => (over ? `Over ${place(over.id)}.` : undefined),
+    onDragEnd: ({ over }) => (over ? `Dropped in ${place(over.id)}.` : 'Photo put back.'),
+    onDragCancel: () => 'Photo put back.',
+  };
+
   return (
     <>
       <DndContext sensors={sensors} collisionDetection={closestCenter}
@@ -87,12 +99,11 @@ export function Gallery({ person, canEdit }: { person: Person; canEdit: boolean 
               <Thumb key={photo.id} person={person} index={i} canEdit={canEdit} onView={() => setViewing(i)} />
             ))}
             {canEdit && (
-              <button className="thumb add" disabled={busy} onClick={() => input.current!.click()}>{busy ? 'Adding…' : 'Add photos'}</button>
+              <button className="thumb add" disabled={adding.busy} onClick={adding.pick}>{adding.busy ? 'Adding…' : 'Add photos'}</button>
             )}
           </div>
         </SortableContext>
       </DndContext>
-      {canEdit && <input ref={input} type="file" accept="image/*" multiple hidden onChange={add} />}
       {viewing !== null && photos.length > 0 && (
         <PhotoViewer person={person} index={Math.min(viewing, photos.length - 1)} onMove={setViewing} canEdit={canEdit} onClose={() => setViewing(null)} />
       )}
@@ -116,7 +127,7 @@ function Thumb({ person, index, canEdit, onView }: { person: Person; index: numb
         <button className="thumb-remove" title="Remove photo" aria-label={`Remove photo ${position}`}
           onClick={e => {
             e.currentTarget.closest<HTMLElement>('.popup')?.focus(); // this button is about to disappear
-            ui.changeWithUndo(t => removePhoto(t, person.id, photo.id), 'Photo removed');
+            ui.changeWithUndo(t => removePhoto(t, person.id, photo.id), () => 'Photo removed');
           }}>
           <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" /></svg>
         </button>
@@ -133,17 +144,17 @@ function PhotoViewer({ person, index, onMove, canEdit, onClose }: {
   const step = (by: number) => onMove((index + by + count) % count);
 
   function remove() {
-    ui.changeWithUndo(t => removePhoto(t, person.id, photo.id), 'Photo removed');
+    ui.changeWithUndo(t => removePhoto(t, person.id, photo.id), () => 'Photo removed');
     if (count === 1) onClose();
   }
 
   return (
-    <Dialog title={fullName(person)} onClose={onClose} wide>
+    <Dialog title={displayName(person)} onClose={onClose} wide>
       <div className="viewer" onKeyDown={e => {
         if (e.key === 'ArrowLeft') step(-1);
         if (e.key === 'ArrowRight') step(1);
       }}>
-        <div className="viewer-image"><PhotoImage photo={photo} alt={`${fullName(person)}, photo ${index + 1} of ${count}`} /></div>
+        <div className="viewer-image"><PhotoImage photo={photo} alt={`${displayName(person)}, photo ${index + 1} of ${count}`} /></div>
         <div className="actions">
           {count > 1 && (
             <div className="extra">
@@ -155,7 +166,7 @@ function PhotoViewer({ person, index, onMove, canEdit, onClose }: {
           {canEdit && <button className="btn quiet danger" onClick={remove}>Remove photo</button>}
           {canEdit && index > 0 && (
             <button className="btn" onClick={() => {
-              ui.changeWithUndo(t => movePhoto(t, person.id, photo.id, 0), 'Main picture changed');
+              ui.changeWithUndo(t => movePhoto(t, person.id, photo.id, 0), () => 'Main picture changed');
               onMove(0);
             }}>Use as main picture</button>
           )}

@@ -32,6 +32,18 @@ export function person(tree: FamilyData, id: string): Person {
 }
 export const fullName = (p: Person) => [p.first, p.last].filter(Boolean).join(' ');
 
+// People can be added blank and filled in later, so anything shown to users needs a stand-in name.
+export const displayName = (p: Person) => fullName(p) || 'Unnamed';
+const firstName = (p: Person) => p.first || 'Someone unnamed';
+export const isBlank = (p: Person) => !fullName(p) && !lifespan(p);
+
+// The last word is the last name; everything before it is the first.
+export function splitName(name: string) {
+  const words = name.trim().split(/\s+/);
+  const last = words.length > 1 ? words.pop()! : '';
+  return { first: words.join(' '), last };
+}
+
 export function lifespan(p: Person) {
   if (p.born && p.died) return `${p.born}–${p.died}`;
   if (p.born) return `Born ${p.born}`;
@@ -48,6 +60,10 @@ export const spousesOf = (tree: FamilyData, id: string) =>
     .map(l => (l.from === id ? l.to : l.from));
 export const siblingsOf = (tree: FamilyData, id: string) =>
   [...new Set(parentsOf(tree, id).flatMap(p => childrenOf(tree, p)))].filter(s => s !== id);
+
+// Spouses, plus anyone they share a child with.
+export const partnersOf = (tree: FamilyData, id: string) =>
+  [...new Set([...spousesOf(tree, id), ...childrenOf(tree, id).flatMap(c => parentsOf(tree, c))])].filter(p => p !== id);
 
 function isAncestor(tree: FamilyData, ancestorId: string, id: string) {
   const seen = new Set<string>();
@@ -85,7 +101,6 @@ export function addPerson(tree: FamilyData, fields: PersonFields): string {
 
 export function updatePerson(tree: FamilyData, id: string, fields: PersonFields) {
   const next = { ...person(tree, id), ...fields, id };
-  if (!next.first.trim()) throw new Error('Enter a first name.');
   if (next.born && next.died && next.died < next.born) throw new Error('The death year is before the birth year.');
   Object.assign(person(tree, id), next);
 }
@@ -113,18 +128,18 @@ function addParentLink(tree: FamilyData, parentId: string, childId: string) {
   const parent = person(tree, parentId), child = person(tree, childId);
   const parents = parentsOf(tree, childId);
   if (parentId === childId) throw new Error('Someone can’t be their own parent.');
-  if (parents.includes(parentId)) throw new Error(`${parent.first} is already ${child.first}’s parent.`);
-  if (parents.length >= 2) throw new Error(`${child.first} already has two parents. Remove one first.`);
-  if (isAncestor(tree, childId, parentId)) throw new Error(`${parent.first} is a descendant of ${child.first}, so can’t also be a parent.`);
-  if (spousesOf(tree, childId).includes(parentId)) throw new Error(`${parent.first} is ${child.first}’s spouse, so can’t also be a parent.`);
+  if (parents.includes(parentId)) throw new Error(`${firstName(parent)} is already ${firstName(child)}’s parent.`);
+  if (parents.length >= 2) throw new Error(`${firstName(child)} already has two parents. Remove one first.`);
+  if (isAncestor(tree, childId, parentId)) throw new Error(`${firstName(parent)} is a descendant of ${firstName(child)}, so can’t also be a parent.`);
+  if (spousesOf(tree, childId).includes(parentId)) throw new Error(`${firstName(parent)} is ${firstName(child)}’s spouse, so can’t also be a parent.`);
   tree.links.push({ type: 'parent', from: parentId, to: childId });
 }
 
 function addSpouseLink(tree: FamilyData, a: string, b: string) {
   const pa = person(tree, a), pb = person(tree, b);
   if (a === b) throw new Error('Someone can’t be their own spouse.');
-  if (spousesOf(tree, a).includes(b)) throw new Error(`${pa.first} and ${pb.first} are already spouses.`);
-  if (isAncestor(tree, a, b) || isAncestor(tree, b, a)) throw new Error(`${pa.first} and ${pb.first} are in a direct parent–child line, so can’t be spouses.`);
+  if (spousesOf(tree, a).includes(b)) throw new Error(`${firstName(pa)} and ${firstName(pb)} are already spouses.`);
+  if (isAncestor(tree, a, b) || isAncestor(tree, b, a)) throw new Error(`${firstName(pa)} and ${firstName(pb)} are in a direct parent–child line, so can’t be spouses.`);
   tree.links.push({ type: 'spouse', from: a, to: b });
 }
 
@@ -136,7 +151,7 @@ export function addRelationship(tree: FamilyData, { personId, role, relativeId, 
   const me = person(tree, personId), rel = person(tree, relativeId);
   if (personId === relativeId) throw new Error('Choose a different person.');
   if (gender && rel.gender && rel.gender !== gender) {
-    throw new Error(`${rel.first} is recorded as ${rel.gender}. Choose a different relationship, or edit ${rel.first} first.`);
+    throw new Error(`${firstName(rel)} is recorded as ${rel.gender}. Choose a different relationship, or edit ${firstName(rel)} first.`);
   }
   if (kind === 'parent') addParentLink(tree, relativeId, personId);
   if (kind === 'spouse') addSpouseLink(tree, personId, relativeId);
@@ -145,13 +160,52 @@ export function addRelationship(tree: FamilyData, { personId, role, relativeId, 
     if (otherParentId && !parentsOf(tree, relativeId).includes(otherParentId)) addParentLink(tree, otherParentId, relativeId);
   }
   if (kind === 'sibling') {
+    // Siblings are joined through a shared parent: mine, or theirs, or a blank one if neither is known.
     const parents = parentsOf(tree, personId);
-    if (!parents.length) throw new Error(`Add a parent for ${me.first} first. Siblings are connected through a shared parent.`);
-    const missing = parents.filter(p => !parentsOf(tree, relativeId).includes(p));
-    if (!missing.length) throw new Error(`${rel.first} is already ${me.first}’s sibling.`);
-    missing.forEach(p => addParentLink(tree, p, relativeId));
+    if (parents.length) {
+      const missing = parents.filter(p => !parentsOf(tree, relativeId).includes(p));
+      if (!missing.length) throw new Error(`${firstName(rel)} is already ${firstName(me)}’s sibling.`);
+      missing.forEach(p => addParentLink(tree, p, relativeId));
+    } else {
+      const theirs = parentsOf(tree, relativeId);
+      if (!theirs.length) {
+        theirs.push(addPerson(tree, {}));
+        addParentLink(tree, theirs[0], relativeId);
+      }
+      theirs.forEach(p => addParentLink(tree, p, personId));
+    }
   }
   if (gender) rel.gender = gender;
+}
+
+// Puts someone in a spot next to `personId`: a new blank person, or `relativeId` if they're already here.
+// Also returns the names of the children a new parent was given.
+export function addRelative(tree: FamilyData, personId: string, role: Role, { relativeId, otherParentId }: { relativeId?: string; otherParentId?: string }) {
+  // Brothers and sisters who share the only known parent almost always share the missing one too.
+  const [parent, second] = parentsOf(tree, personId);
+  const siblings = parent && !second ? childrenOf(tree, parent).filter(c => c !== personId && parentsOf(tree, c).length === 1) : [];
+  const id = relativeId ?? addPerson(tree, {});
+  addRelationship(tree, { personId, role, relativeId: id, otherParentId });
+  const kids = role === 'parent' && !relativeId ? siblings : [];
+  kids.forEach(c => addParentLink(tree, id, c));
+  return { id, parentOf: [personId, ...kids].map(c => firstName(person(tree, c))) };
+}
+
+// Moves someone who's already in the tree. As a child or sibling they join that family and leave
+// their old parents; as a partner or parent they keep the ties they have. Their own partner and
+// children always come with them.
+export function movePerson(tree: FamilyData, id: string, targetId: string, spot: Kind, otherParentId?: string) {
+  const joining = spot === 'child' ? [targetId, otherParentId].filter(p => p !== undefined) : spot === 'sibling' ? parentsOf(tree, targetId) : [];
+  if (joining.length) {
+    if ([...joining].sort().join() === parentsOf(tree, id).sort().join()) throw new Error(`${firstName(person(tree, id))} is already here`);
+    tree.links = tree.links.filter(l => !(l.type === 'parent' && l.to === id));
+  }
+  addRelationship(tree, { personId: targetId, role: spot, relativeId: id, otherParentId });
+}
+
+// Fixes the left-to-right order of a set of siblings.
+export function arrangeSiblings(tree: FamilyData, ids: string[]) {
+  ids.forEach((id, i) => { person(tree, id).order = i; });
 }
 
 // Siblings have no link of their own, so only parent, child and spouse can be removed.

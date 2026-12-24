@@ -12,6 +12,7 @@ export interface Person {
   occupation: string;
   bio: string;
   photos: Photo[]; // the first is the main picture
+  order?: number; // place among siblings once arranged by hand; otherwise they go by birth year
 }
 export interface Photo {
   id: string;

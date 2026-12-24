@@ -19,6 +19,9 @@ Open the address it prints, then choose **Explore the demo family** for mock dat
 | `src/components/` | Screens and forms: tree editor, profiles, photos, search, sharing, sign-in |
 | `src/lib/family.ts` | Family rules: adding, removing and validating people and relationships |
 | `src/lib/layout.ts` | Card positions and connector lines |
+| `src/lib/placement.ts` | The spots around a card where relatives can be added or dropped |
+| `src/lib/camera.ts` | Panning, zooming and keeping a family in view |
+| `src/theme.ts`, `src/themes.css` | Design options being compared (temporary) |
 | `src/lib/store.ts` | Fake backend (accounts, trees, share links) in `localStorage` |
 | `src/lib/photos.ts` | Shrinks uploaded photos and keeps them in IndexedDB |
 | `src/lib/mockData.ts`, `demoArt.ts` | The demo family and its drawn pictures |

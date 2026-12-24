@@ -1,10 +1,10 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { restoreTree, updateTree, useAccount, useSharedTree } from './lib/store';
+import { setTheme, type Theme, THEMES, useTheme } from './theme';
 import type { Tree, User } from './types';
-import { type DialogState, type Ui, UiContext } from './ui';
+import { type DialogState, errorText, type Ui, UiContext } from './ui';
+import ConnectForm from './components/ConnectForm';
 import Header from './components/Header';
-import PersonForm from './components/PersonForm';
-import RelativeForm from './components/RelativeForm';
 import Search from './components/Search';
 import ShareDialog from './components/ShareDialog';
 import SignIn from './components/SignIn';
@@ -20,6 +20,21 @@ function useRoute() {
 }
 
 export default function App() {
+  return <><Screen /><DesignPicker /></>;
+}
+
+function DesignPicker() {
+  const theme = useTheme();
+  return (
+    <div className="designs" role="group" aria-label="Try a design">
+      {(Object.keys(THEMES) as Theme[]).map(t => (
+        <button key={t} aria-pressed={t === theme} onClick={() => setTheme(t)}>{THEMES[t]}</button>
+      ))}
+    </div>
+  );
+}
+
+function Screen() {
   const [screen, token] = useRoute();
   const { user, tree } = useAccount();
   if (screen === 'view') return <SharedView key={token} token={token} />;
@@ -48,11 +63,14 @@ function Editor({ user, tree }: { user: User; tree: Tree }) {
 
   const ui: Ui = {
     openDialog: setDialog,
-    select: setSelected,
     notify: message => setToast({ message }),
+    edit(change) {
+      try { updateTree(change); setToast(null); } // an older Undo would throw this edit away too
+      catch (err) { setToast({ message: errorText(err) }); }
+    },
     changeWithUndo(change, message) {
       const before = updateTree(change);
-      setToast({ message, undo: () => { restoreTree(before); setToast(null); } });
+      setToast({ message: message(), undo: () => { restoreTree(before); setToast(null); } });
     },
   };
   const personId = dialog && 'personId' in dialog ? dialog.personId : undefined;
@@ -63,8 +81,7 @@ function Editor({ user, tree }: { user: User; tree: Tree }) {
     <UiContext value={ui}>
       <Header user={user} tree={tree} onFind={find} />
       <TreeScreen tree={tree} selected={selected} finds={finds} onSelect={setSelected} canEdit />
-      {dialog?.type === 'person' && <PersonForm tree={tree} person={person} onClose={close} />}
-      {dialog?.type === 'relative' && person && <RelativeForm tree={tree} me={person} startRole={dialog.role} onClose={close} />}
+      {dialog?.type === 'connect' && person && <ConnectForm tree={tree} me={person} onClose={close} />}
       {dialog?.type === 'share' && <ShareDialog tree={tree} onClose={close} />}
       <div className="toast-area" role="status">
         {toast && (

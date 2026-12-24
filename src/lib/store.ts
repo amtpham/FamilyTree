@@ -3,7 +3,7 @@
 // NOT secure: there are no passwords, and "read-only" is enforced only by the UI.
 import { useSyncExternalStore } from 'react';
 import type { Database, Person, Photo, Tree } from '../types';
-import { newId } from './family';
+import { addPerson, newId, splitName } from './family';
 import { mockDatabase } from './mockData';
 import { discardUnusedPhotos } from './photos';
 
@@ -27,7 +27,8 @@ function upgrade(saved: Database): Database {
     tree.people = tree.people.map((old: OldPerson): Person => {
       const twin = demo.find(d => d.id === old.id && d.first === old.first);
       const { notes = '', ...p } = old;
-      const photos = p.photos ?? twin?.photos ?? [];
+      // Demo art that has since been dropped goes too.
+      const photos = (p.photos ?? twin?.photos ?? []).filter(x => !x.src || demo.some(d => d.photos.some(y => y.id === x.id)));
       if (p.bio !== undefined) return { ...p, photos };
       const { birthplace = '', residence = '', occupation = '', bio = notes } = twin?.bio.startsWith(notes) ? twin : {};
       return { ...p, birthplace, residence, occupation, bio, photos };
@@ -96,8 +97,10 @@ export function signUp(name: string, email: string) {
     if (d.users.some(u => u.email === normalise(email))) throw new Error('That email already has an account. Sign in instead.');
     const user = { id: newId(), name: name.trim(), email: normalise(email) };
     d.users.push(user);
-    // One tree per account, created with it.
-    d.trees.push({ ownerId: user.id, name: `${user.name}’s family tree`, shareToken: null, people: [], links: [] });
+    // One tree per account, created with it and starting from them.
+    const tree: Tree = { ownerId: user.id, name: `${user.name}’s family tree`, shareToken: null, people: [], links: [] };
+    addPerson(tree, splitName(user.name));
+    d.trees.push(tree);
     d.session = user.id;
   });
 }
