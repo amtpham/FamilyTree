@@ -88,11 +88,13 @@ test('too many requests are turned away', async () => {
   assert.equal((await worker.fetch(new Request('http://test/api/tree'), { ...env, REQUESTS: deny })).status, 429);
 });
 
-test('typed genders and hand-arranged siblings are saved', async () => {
+test('any gender can be saved: custom ones keep their word and count as nonbinary', async () => {
   const code = await create();
-  const people = tree.people.map((p, i) => (i ? p : { ...p, gender: 'Non-binary', order: 1 }));
+  const given = [['Agender', ''], ['nonbinary', 'Two-spirit'], ['nonbinary', ''], ['Female', ''], ['male', 'ignored'], ['', '']];
+  const people = tree.people.map((p, i) => ({ ...p, order: i, ...(given[i] && { gender: given[i][0], genderLabel: given[i][1] }) }));
   assert.equal((await call('PUT', '/tree', code, { version: 1, tree: { ...tree, people } })).status, 200);
-  const { body } = await call('GET', '/tree', code);
-  assert.equal(body.people[0].gender, 'Non-binary');
-  assert.equal(body.people[0].order, 1);
+  const saved = (await call('GET', '/tree', code)).body.people;
+  assert.deepEqual(saved.slice(0, 6).map((p: { gender: string; genderLabel: string }) => [p.gender, p.genderLabel]),
+    [['nonbinary', 'Agender'], ['nonbinary', 'Two-spirit'], ['nonbinary', 'Nonbinary'], ['female', ''], ['male', ''], ['', '']]);
+  assert.equal(saved[2].order, 2);
 });

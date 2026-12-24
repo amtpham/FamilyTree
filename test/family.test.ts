@@ -188,12 +188,10 @@ test('the whole tree fits on screen, on a laptop or a phone, however large', () 
   }
 });
 
-test('any gender works, and is never overwritten', () => {
+test('nonbinary people get neutral words, and a gender is never overwritten', () => {
   const t = demo(), claire = F.person(t, 'claire');
-  F.updatePerson(t, 'claire', { gender: 'Non-binary' });
+  F.updatePerson(t, 'claire', { gender: 'nonbinary' });
   assert.equal(F.roleName('child', claire), 'child');
   F.addRelationship(t, { personId: 'owen', role: 'wife', relativeId: 'claire' });
-  assert.equal(claire.gender, 'Non-binary');
-  F.updatePerson(t, 'claire', { gender: 'Female' });
-  assert.equal(F.roleName('child', claire), 'daughter');
+  assert.equal(claire.gender, 'nonbinary');
 });

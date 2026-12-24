@@ -3,6 +3,7 @@ import { clamp, POPUP_GAP, POPUP_WIDTH, type Size } from '../lib/camera';
 import {
   displayName, fullName, isBlank, relativesOf, removePerson, removeRelationship, ROLE_NAMES, roleName, ROLES, splitName, updatePerson,
 } from '../lib/family';
+import { readGender } from '../lib/treeData';
 import type { Gender, Kind, Person, PersonFields, Tree } from '../types';
 import { useUi } from '../ui';
 import Editable from './Editable';
@@ -51,11 +52,6 @@ export default function PersonPopup({ tree, person: p, beside, area, onClose, ca
     else save({ [field]: Number(value) || null });
   };
 
-  function typeGender() {
-    ref.current!.querySelector<HTMLDetailsElement>('.more')!.open = true;
-    ref.current!.querySelector<HTMLElement>('.own-gender')!.focus();
-  }
-
   const filled: Record<Part, boolean> = {
     years: Boolean(p.born || p.died), birthplace: Boolean(p.birthplace), home: Boolean(p.residence), work: Boolean(p.occupation), bio: Boolean(p.bio),
   };
@@ -94,7 +90,7 @@ export default function PersonPopup({ tree, person: p, beside, area, onClose, ca
         <h2>{canEdit
           ? <Editable label="Name" value={fullName(p)} placeholder="Type a name" autoFocus={startsBlank} onSave={v => save(splitName(v))} />
           : displayName(p)}</h2>
-        {canEdit && <RoleQuestion tree={tree} person={p} onPick={gender => save({ gender })} onOther={typeGender} />}
+        {canEdit && <RoleQuestion tree={tree} person={p} onPick={gender => save(readGender(gender))} />}
         {shows('work') && <div className="work" {...holding('work')}>{text('Occupation', p.occupation, 'What do they do?', v => save({ occupation: v }), { autoFocus: !filled.work })}</div>}
       </div>
 
@@ -151,19 +147,16 @@ export default function PersonPopup({ tree, person: p, beside, area, onClose, ca
 }
 
 // "Leo's mother / father": asked once, right where the answer matters.
-function RoleQuestion({ tree, person: p, onPick, onOther }: {
-  tree: Tree; person: Person; onPick: (gender: Gender) => void; onOther: () => void;
-}) {
+function RoleQuestion({ tree, person: p, onPick }: { tree: Tree; person: Person; onPick: (gender: Gender) => void }) {
   if (p.gender) return null;
   const { parent, spouse, child } = relativesOf(tree, p.id);
   const [kind, other]: [Kind, Person | undefined] = child[0] ? ['parent', child[0]] : parent[0] ? ['child', parent[0]] : ['spouse', spouse[0]];
   if (!other) return null;
-  const roles = ROLE_NAMES.filter(r => ROLES[r].kind === kind && ROLES[r].gender);
+  const roles = ROLE_NAMES.filter(r => ROLES[r].kind === kind); // the neutral word means nonbinary
   return (
     <div className="role" role="group" aria-label="Relationship">
       {other.first && <span>{other.first}’s</span>}
-      {roles.map(r => <button key={r} className="chip" onClick={() => onPick(ROLES[r].gender!)}>{r}</button>)}
-      <button className="chip" onClick={onOther}>other</button>
+      {roles.map(r => <button key={r} className="chip" onClick={() => onPick(ROLES[r].gender ?? 'nonbinary')}>{r}</button>)}
     </div>
   );
 }
@@ -174,7 +167,7 @@ const GENDERS: [Gender, string][] = [['female', 'Female'], ['male', 'Male']];
 
 function MoreOptions({ tree, person: p }: { tree: Tree; person: Person }) {
   const ui = useUi();
-  const setGender = (gender: Gender) => ui.edit(t => updatePerson(t, p.id, { gender }));
+  const setGender = (typed: string) => ui.edit(t => updatePerson(t, p.id, readGender(typed)));
   const all = relativesOf(tree, p.id);
   const relatives = REMOVABLE.flatMap(kind => all[kind].map(relative => ({ kind, relative })));
   return (
@@ -200,8 +193,7 @@ function MoreOptions({ tree, person: p }: { tree: Tree; person: Person }) {
           {GENDERS.map(([value, label]) => (
             <button key={value} aria-pressed={p.gender === value} onClick={() => setGender(p.gender === value ? '' : value)}>{label}</button>
           ))}
-          <Editable className="own-gender" label="Another gender" placeholder="Your own" onSave={setGender}
-            value={GENDERS.some(([value]) => value === p.gender) ? '' : p.gender} />
+          <Editable className="own-gender" label="Another gender" placeholder="Your own" value={p.genderLabel} onSave={setGender} />
         </dd></div>
       </dl>
       <button className="delete" onClick={() => ui.changeWithUndo(t => removePerson(t, p.id), () => `${displayName(p)} deleted`)}>Delete {p.first || 'this person'}</button>

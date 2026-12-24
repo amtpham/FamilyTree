@@ -94,7 +94,7 @@ export function relativesOf(tree: FamilyData, id: string): Record<Kind, Person[]
 }
 
 export function addPerson(tree: FamilyData, fields: PersonFields): string {
-  const p: Person = { id: newId(), first: '', last: '', gender: '', born: null, died: null, birthplace: '', residence: '', occupation: '', bio: '', photos: [] };
+  const p: Person = { id: newId(), first: '', last: '', gender: '', genderLabel: '', born: null, died: null, birthplace: '', residence: '', occupation: '', bio: '', photos: [] };
   tree.people.push(p);
   updatePerson(tree, p.id, fields);
   return p.id;
@@ -102,7 +102,6 @@ export function addPerson(tree: FamilyData, fields: PersonFields): string {
 
 export function updatePerson(tree: FamilyData, id: string, fields: PersonFields) {
   const next = { ...person(tree, id), ...fields, id };
-  if (/^(fe)?male$/i.test(next.gender)) next.gender = next.gender.toLowerCase();
   if (next.born && next.died && next.died < next.born) throw new Error('The death year is before the birth year.');
   Object.assign(person(tree, id), next);
 }

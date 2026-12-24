@@ -30,7 +30,8 @@ It's a side project: everything should run on **free plans**. It runs on Cloudfl
 - Changes are undoable from a message instead of asking for confirmation.
 
 **Gender**
-- Be inclusive. Gender is optional free text, with Female and Male as shortcuts. Anyone else gets neutral family words (parent, child, sibling), and choosing a relationship never overwrites a gender someone has set.
+- Be inclusive. People can pick Female or Male, or type any gender. What they type is kept and shown (`genderLabel`), and counts as nonbinary everywhere else (`gender`). `readGender()` in `treeData.ts` is the only place that decides this.
+- Nonbinary people get neutral family words (parent, child, sibling). Choosing a relationship never overwrites a gender already set.
 
 **Codes and saving**
 - "Start a tree" opens the editor at once. The code is made for the user, never chosen, because it's the only thing protecting the tree.

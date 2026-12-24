@@ -6,7 +6,7 @@ import * as api from './api';
 import { newCode, readCode } from './code';
 import { addPerson } from './family';
 import { demoTree } from './mockData';
-import { cleanTree } from './treeData';
+import { cleanTree, readGender } from './treeData';
 
 const CODE = 'family-tree-code'; // the tree this device opens
 const NEXT = 'family-tree-code-next'; // a replacement code, until the server confirms it
@@ -54,9 +54,9 @@ function subscribe(fn: () => void) {
 export const useStore = () => useSyncExternalStore(subscribe, () => state);
 
 // Fills in fields added since a tree was saved. When saved data changes shape, extend this.
-const BLANK: Omit<Person, 'id'> = { first: '', last: '', gender: '', born: null, died: null, birthplace: '', residence: '', occupation: '', bio: '', photos: [] };
+const BLANK: Omit<Person, 'id'> = { first: '', last: '', gender: '', genderLabel: '', born: null, died: null, birthplace: '', residence: '', occupation: '', bio: '', photos: [] };
 function upgrade({ name, people, links, shareToken }: Tree): Tree {
-  return { name, people: people.map(p => ({ ...BLANK, ...p })), links, shareToken };
+  return { name, people: people.map(p => ({ ...BLANK, ...p, ...readGender(p.gender ?? '', p.genderLabel ?? '') })), links, shareToken };
 }
 
 // ---- Opening and closing

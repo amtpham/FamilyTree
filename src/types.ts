@@ -1,12 +1,13 @@
-// '' is not set, and people can type anything. Only 'female' and 'male' have their own family words
-// (mother, son...); everyone else gets the neutral ones (parent, child...).
-export type Gender = string;
+// '' is not set. People can type any gender: it's kept in genderLabel, and counted as nonbinary here.
+// Nonbinary people get the neutral family words (parent, child...).
+export type Gender = '' | 'female' | 'male' | 'nonbinary';
 
 export interface Person {
   id: string;
   first: string;
   last: string;
   gender: Gender;
+  genderLabel: string; // the word they use, when gender is nonbinary
   born: number | null;
   died: number | null;
   birthplace: string;

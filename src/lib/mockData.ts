@@ -77,7 +77,7 @@ export const demoTree = (): Tree => ({
   name: 'The Hale & Marin family',
   shareToken: null,
   people: rows.map(([id, first, last, gender, born, died, profile]) => ({
-    id, first, last, gender, born, died, birthplace: '', residence: '', occupation: '', bio: '', ...profile, photos: demoPhotos(id),
+    id, first, last, gender, genderLabel: '', born, died, birthplace: '', residence: '', occupation: '', bio: '', ...profile, photos: demoPhotos(id),
   })),
   links: [
     ...spouses.map(([from, to]) => ({ type: 'spouse' as const, from, to })),
