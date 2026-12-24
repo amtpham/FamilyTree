@@ -1,0 +1,98 @@
+// Runs the real Worker code against a temporary local D1 database.
+import assert from 'node:assert/strict';
+import { afterAll, beforeAll, test } from 'vitest';
+import { newCode, readCode } from '../src/lib/code';
+import { demoTree } from '../src/lib/mockData';
+import { cleanTree } from '../src/lib/treeData';
+import { type Env, startWorker, worker } from './workerEnv';
+
+let env: Env, dispose: () => Promise<void>;
+const tree = cleanTree(demoTree());
+
+beforeAll(async () => { ({ env, dispose } = await startWorker()); });
+afterAll(() => dispose?.());
+
+async function call(method: string, path: string, code?: string | null, body?: unknown) {
+  const response = await worker.fetch(new Request(`http://test/api${path}`, {
+    method, headers: code ? { Authorization: `Bearer ${code}` } : {}, body: body === undefined ? undefined : JSON.stringify(body),
+  }), env);
+  return { status: response.status, body: await response.json() };
+}
+async function create() {
+  const code = newCode();
+  assert.equal((await call('POST', '/trees', null, { code, tree })).status, 201);
+  return code;
+}
+
+test('codes are readable however they are typed', () => {
+  const code = newCode();
+  assert.match(code, /^[2-9A-Z]{4}-[2-9A-Z]{4}-[2-9A-Z]{4}$/);
+  assert.equal(readCode(` ${code.toLowerCase().replaceAll('-', ' ')} `), code);
+  assert.equal(readCode('smith'), null);
+  assert.equal(readCode('0000-1111-OOOO'), null);
+});
+
+test('a tree comes back as it was saved, and only with its code', async () => {
+  const code = await create();
+  const { body } = await call('GET', '/tree', code);
+  assert.deepEqual(body, { ...tree, shareToken: null, version: 1 });
+  assert.equal((await call('GET', '/tree', newCode())).status, 404);
+  assert.equal((await call('GET', '/tree')).status, 404);
+  const { results } = await env.DB.prepare('SELECT * FROM trees').all();
+  assert.ok(results.length > 0 && !JSON.stringify(results).includes(code), 'the code itself is not stored');
+});
+
+test('a code can’t take over an existing tree', async () => {
+  const code = await create(), other = await create();
+  assert.equal((await call('POST', '/trees', null, { code, tree })).status, 400);
+  assert.equal((await call('POST', '/code', other, { code })).status, 400);
+  assert.equal((await call('GET', '/tree', other)).status, 200);
+});
+
+test('saving from an old version is refused, not overwritten', async () => {
+  const code = await create();
+  assert.deepEqual((await call('PUT', '/tree', code, { version: 1, tree: { ...tree, name: 'First' } })).body, { version: 2 });
+  assert.equal((await call('PUT', '/tree', code, { version: 1, tree: { ...tree, name: 'Second' } })).status, 409);
+  assert.equal((await call('GET', '/tree', code)).body.name, 'First');
+});
+
+test('broken or oversized trees are refused', async () => {
+  const code = await create();
+  const put = async (t: unknown) => (await call('PUT', '/tree', code, { version: 1, tree: t })).status;
+  assert.equal(await put({ name: 'x', people: 'none', links: [] }), 400);
+  assert.equal(await put({ ...tree, links: [{ type: 'parent', from: 'nobody', to: 'anna' }] }), 400);
+  assert.equal(await put({ ...tree, people: [{ ...tree.people[0], bio: 'x'.repeat(1_600_000) }], links: [] }), 413);
+  assert.equal((await call('GET', '/tree', code)).body.version, 1);
+});
+
+test('share links are read-only and can be turned off', async () => {
+  const code = await create();
+  const { shareToken } = (await call('POST', '/share', code)).body;
+  assert.equal((await call('POST', '/share', code)).body.shareToken, shareToken, 'asking twice keeps the link');
+  assert.equal((await call('GET', `/view/${shareToken}`)).body.name, tree.name);
+  assert.equal((await call('PUT', '/tree', shareToken, { version: 1, tree })).status, 404);
+  assert.equal((await call('PUT', `/view/${shareToken}`, null, { version: 1, tree })).status, 404);
+  await call('DELETE', '/share', code);
+  assert.equal((await call('GET', `/view/${shareToken}`)).status, 404);
+});
+
+test('a new code replaces the old one', async () => {
+  const code = await create(), next = newCode();
+  assert.equal((await call('POST', '/code', code, { code: next })).status, 200);
+  assert.equal((await call('GET', '/tree', code)).status, 404);
+  assert.equal((await call('GET', '/tree', next)).status, 200);
+});
+
+test('too many requests are turned away', async () => {
+  const deny = { limit: async () => ({ success: false }) };
+  assert.equal((await worker.fetch(new Request('http://test/api/tree'), { ...env, REQUESTS: deny })).status, 429);
+});
+
+test('typed genders and hand-arranged siblings are saved', async () => {
+  const code = await create();
+  const people = tree.people.map((p, i) => (i ? p : { ...p, gender: 'Non-binary', order: 1 }));
+  assert.equal((await call('PUT', '/tree', code, { version: 1, tree: { ...tree, people } })).status, 200);
+  const { body } = await call('GET', '/tree', code);
+  assert.equal(body.people[0].gender, 'Non-binary');
+  assert.equal(body.people[0].order, 1);
+});

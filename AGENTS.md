@@ -6,13 +6,13 @@ Context for anyone, human or AI, picking up this project. Update it when a decis
 
 A web app where people create, edit and share a custom family tree. It should feel **comfy, clean and easy**: simple flows, few steps, nothing that looks like office software.
 
-It is currently a **local prototype with mock data**, for fast feedback. Prefer small, simple changes over infrastructure, and don't add a backend until asked.
+It's a side project: everything should run on **free plans**. It runs on Cloudflare, live at https://minttree.amtpham.workers.dev. Prefer small, simple changes over infrastructure.
 
 ### Requirements
 
 1. Create a tree, add and remove family members, and add relationships between them (son, daughter, mother, father, spouse, sibling and so on).
 2. Share a link to the tree that others can view but not edit.
-3. Accounts, each with exactly one family tree.
+3. No accounts. Starting or editing a tree should take as little effort as possible: each tree has a secret code, and whoever has the code can edit.
 
 ## Decisions so far
 
@@ -31,6 +31,23 @@ It is currently a **local prototype with mock data**, for fast feedback. Prefer 
 
 **Gender**
 - Be inclusive. Gender is optional free text, with Female and Male as shortcuts. Anyone else gets neutral family words (parent, child, sibling), and choosing a relationship never overwrites a gender someone has set.
+
+**Codes and saving**
+- "Start a tree" opens the editor at once. The code is made for the user, never chosen, because it's the only thing protecting the tree.
+- The device remembers its tree. The header asks people to save the code until they've copied it. A lost code can't be recovered.
+- Edit links (`#/edit/<code>`) and view links (`#/view/<token>`) are separate, and the view token can never edit.
+- Shared links show everything, including details of living people. The start screen and share dialog say so instead; keep those notices.
+- Nothing may appear in search engines. The whole site is `noindex` (`index.html`, `public/_headers` and the Worker), and codes and view tokens stay after the `#`, which browsers never send to a server.
+- Edits save by themselves. If the tree was also changed elsewhere, the user picks which version to keep; nothing is overwritten silently.
+- The demo family is never saved.
+
+**Backend**
+- All Cloudflare: one Worker serves the app and the API, and D1 (SQLite) holds the trees. Chosen over Supabase because there are no accounts and it doesn't pause when unused.
+- A tree is one row, with its people and links as JSON. Codes are stored only as hashes.
+- Photos are in a second D1 database, so filling it can't stop trees saving. Chosen over R2 because it can't run up a bill; it holds roughly 1,400 photos. If that gets tight, move them to R2.
+- The browser shrinks photos (about 300 KB, plus a thumbnail) because the free plan gives the Worker only 10 ms per request. The Worker enforces the limits in `src/lib/photoRules.ts`: size, JPEG only, 200 photos per tree, 450 MB in total, 30 uploads a minute.
+- Photos go to and from D1 as hex, since D1's own binary format is too slow to convert in 10 ms.
+- A daily job deletes photos their tree hasn't used for a day. Until then, undo can bring them back.
 
 **Photos**
 - Every card shows a main picture. Without one, a drawn character is used (liked: cozy and welcoming). Characters avoid skin tones on purpose.
@@ -54,7 +71,7 @@ It is currently a **local prototype with mock data**, for fast feedback. Prefer 
 
 ## Still open
 
-- Whether shared links should hide details about living people.
+- Automatic deploys from GitHub (Cloudflare Workers Builds) are wanted but not set up. The GitHub repo is public.
 - Photo captions, cropping the main picture, full dates instead of years.
 - A person can have at most two parents; adoptive and step-parents aren't modelled.
 
@@ -63,13 +80,18 @@ It is currently a **local prototype with mock data**, for fast feedback. Prefer 
 ```
 npm install
 npm run dev        # Vite allows one dev server per checkout
-npm test           # family rules, layout and placement
+npm test           # family rules, layout, saving, photos and the API
 npm run build      # type-checks, then builds
+npm run deploy     # tests, builds, updates the live databases, then publishes
 ```
 
 In a new Git worktree, run `npm install` first. Browser data belongs to the address **and port**, so a second dev server starts with fresh demo data.
 
-React and TypeScript (strict) with Vite. No backend: `localStorage` holds accounts and trees, IndexedDB holds photos.
+`npm run dev` also runs the Worker, with a local database in `.wrangler/`. Nothing reaches the live site until you deploy. Don't add `preview_database_id` to `wrangler.jsonc`: the Vite plugin deploys with it in place of the real database.
+
+React and TypeScript (strict) with Vite. `localStorage` holds only the tree's code. Photos and trees from before the backend are copied to the server when opened, and stay in the browser as a backup.
+
+Wrangler and its Vite plugin are pinned to versions that run on Node 22.14; newer ones need 22.19.
 
 | Path | Purpose |
 | --- | --- |
@@ -80,13 +102,18 @@ React and TypeScript (strict) with Vite. No backend: `localStorage` holds accoun
 | `src/lib/layout.ts` | Card positions and connector lines |
 | `src/lib/placement.ts` | Spots around a card, and what a drop means |
 | `src/lib/camera.ts` | Pan, zoom, keeping a family in view |
-| `src/lib/store.ts`, `photos.ts` | The fake backend; swap these for a real one |
 | `src/styles.css`, `src/theme.ts` | The look, and switching between light and dark |
+| `src/lib/store.ts` | The open tree: saving, conflicts, codes and sharing |
+| `src/lib/photos.ts`, `photoRules.ts` | Shrinking, uploading and showing photos; the limits |
+| `src/lib/treeData.ts`, `code.ts` | What a saved tree and a code look like; used by the app and the Worker |
+| `worker/index.ts`, `worker/photos.ts` | The API; photo storage and cleanup |
+| `migrations/`, `migrations-photos/` | Tables for the two databases |
 
 ### Conventions
 
 - Keep `src/lib` rules free of UI code and tested. Rules throw errors with messages written for users.
-- When saved data changes shape, extend `upgrade()` in `store.ts` so existing trees keep working.
+- When saved data changes shape, update `cleanTree()` in `treeData.ts` (it drops fields it doesn't know) and `upgrade()` in `store.ts`, so existing trees keep working.
+- Never edit a migration that has been deployed; add a new one.
 - Everything must also work in the view-only shared page, on phones (drag is press-and-hold) and by keyboard.
 - Interface text is short, plain and friendly, in sentence case.
-- There is no real security: sign-in has no password and view-only is enforced only by the interface. Don't present it as safe for private data.
+- The Worker enforces who can edit. Even so, anyone holding a code or link has that access, and the project's owner can read every tree. Don't promise more privacy than that.

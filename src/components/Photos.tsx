@@ -3,9 +3,9 @@ import {
 } from '@dnd-kit/core';
 import { rectSortingStrategy, SortableContext, sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { type ChangeEvent, useRef, useState } from 'react';
+import { type ChangeEvent, useContext, useRef, useState } from 'react';
 import { addPhotos, displayName, movePhoto, removePhoto } from '../lib/family';
-import { savePhoto, usePhotoUrl } from '../lib/photos';
+import { PhotoAccess, type PhotoSize, savePhoto, usePhotoUrl } from '../lib/photos';
 import { updateTree } from '../lib/store';
 import type { Person, Photo } from '../types';
 import { errorText, useUi } from '../ui';
@@ -14,7 +14,7 @@ import { Dialog } from './Form';
 
 // Someone's main picture, or a drawn character once they have a name. Decorative: their name is always next to it.
 export function Avatar({ person }: { person: Person }) {
-  const url = usePhotoUrl(person.photos[0]);
+  const url = usePhotoUrl(person.photos[0], 'thumb');
   return (
     <span className={url || person.first ? 'avatar' : 'avatar empty'} aria-hidden="true">
       {url ? <img src={url} alt="" draggable={false} /> : person.first && <Character person={person} />}
@@ -22,14 +22,15 @@ export function Avatar({ person }: { person: Person }) {
   );
 }
 
-function PhotoImage({ photo, alt }: { photo: Photo; alt: string }) {
-  const url = usePhotoUrl(photo);
+function PhotoImage({ photo, alt, size }: { photo: Photo; alt: string; size: PhotoSize }) {
+  const url = usePhotoUrl(photo, size);
   return url ? <img src={url} alt={alt} draggable={false} /> : null;
 }
 
 // Picking and saving photos. Render `input` once, and call `pick` to open the file chooser.
 export function useAddPhotos(person: Person) {
   const ui = useUi();
+  const access = useContext(PhotoAccess);
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
 
@@ -38,14 +39,15 @@ export function useAddPhotos(person: Person) {
     e.target.value = ''; // so the same file can be picked again
     if (!files.length) return;
     setBusy(true);
-    const results = await Promise.allSettled(files.map(savePhoto));
+    const results = await Promise.allSettled(files.map(f => savePhoto(f, access)));
     setBusy(false);
     const saved = results.flatMap(r => (r.status === 'fulfilled' ? [r.value] : []));
     const failed = files.filter((_, i) => results[i].status === 'rejected').map(f => f.name);
+    const reasons = new Set(results.flatMap(r => (r.status === 'rejected' ? [errorText(r.reason)] : [])));
     try {
       if (saved.length) updateTree(t => addPhotos(t, person.id, saved));
       ui.notify(failed.length
-        ? `Couldn’t add ${failed.join(', ')}. Try a JPG or PNG.`
+        ? `Couldn’t add ${failed.length > 3 ? `${failed.length} photos` : failed.join(', ')}. ${[...reasons].join(' ')}`
         : saved.length === 1 ? 'Photo added' : `${saved.length} photos added`);
     } catch (err) { ui.notify(errorText(err)); }
   }
@@ -121,7 +123,7 @@ function Thumb({ person, index, canEdit, onView }: { person: Person; index: numb
     <div ref={setNodeRef} className={isDragging ? 'thumb-box dragged' : 'thumb-box'}
       style={{ transform: CSS.Translate.toString(transform), transition }}>
       <button className="thumb" {...(canEdit && { ...attributes, ...listeners })} aria-label={`View photo ${position}`} onClick={onView}>
-        <PhotoImage photo={photo} alt="" />
+        <PhotoImage photo={photo} alt="" size="thumb" />
       </button>
       {canEdit && index === 0 && person.photos.length > 1 && <span className="main-badge">Main</span>}
       {canEdit && (
@@ -156,7 +158,7 @@ export function PhotoViewer({ person, startAt = 0, canEdit, onClose }: {
         if (e.key === 'ArrowLeft') step(-1);
         if (e.key === 'ArrowRight') step(1);
       }}>
-        <div className="viewer-image"><PhotoImage photo={photo} alt={`${displayName(person)}, photo ${index + 1} of ${count}`} /></div>
+        <div className="viewer-image"><PhotoImage photo={photo} size="full" alt={`${displayName(person)}, photo ${index + 1} of ${count}`} /></div>
         <div className="actions">
           {count > 1 && (
             <div className="extra">

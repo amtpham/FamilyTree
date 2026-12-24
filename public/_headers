@@ -1,0 +1,4 @@
+# Keeps family details out of search results. Don't also block crawlers in robots.txt:
+# they have to be able to load a page to see this.
+/*
+  X-Robots-Tag: noindex, nofollow

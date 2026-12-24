@@ -1,5 +1,5 @@
-// A made-up family for the demo account. Edit freely, then use "Reset prototype data".
-import type { Database, Gender, Person } from '../types';
+// A made-up family to explore. Changes to it are never saved.
+import type { Gender, Person, Tree } from '../types';
 import { demoPhotos } from './demoArt';
 
 type Profile = Partial<Pick<Person, 'birthplace' | 'residence' | 'occupation' | 'bio'>>;
@@ -73,19 +73,14 @@ const families: [string[], string[]][] = [
   [['anna', 'chris'], ['nora', 'theo']],
 ];
 
-export const mockDatabase = (): Database => ({
-  session: null,
-  users: [{ id: 'demo', name: 'Anna Hale', email: 'demo@example.com' }],
-  trees: [{
-    ownerId: 'demo',
-    name: 'The Hale & Marin family',
-    shareToken: null,
-    people: rows.map(([id, first, last, gender, born, died, profile]) => ({
-      id, first, last, gender, born, died, birthplace: '', residence: '', occupation: '', bio: '', ...profile, photos: demoPhotos(id),
-    })),
-    links: [
-      ...spouses.map(([from, to]) => ({ type: 'spouse' as const, from, to })),
-      ...families.flatMap(([ps, kids]) => kids.flatMap(to => ps.map(from => ({ type: 'parent' as const, from, to })))),
-    ],
-  }],
+export const demoTree = (): Tree => ({
+  name: 'The Hale & Marin family',
+  shareToken: null,
+  people: rows.map(([id, first, last, gender, born, died, profile]) => ({
+    id, first, last, gender, born, died, birthplace: '', residence: '', occupation: '', bio: '', ...profile, photos: demoPhotos(id),
+  })),
+  links: [
+    ...spouses.map(([from, to]) => ({ type: 'spouse' as const, from, to })),
+    ...families.flatMap(([ps, kids]) => kids.flatMap(to => ps.map(from => ({ type: 'parent' as const, from, to })))),
+  ],
 });
