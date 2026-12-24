@@ -47,3 +47,40 @@ export function FormDialog({ title, submitLabel, onSubmit, onClose, children }: 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return <label className="field"><span>{label}</span>{children}</label>;
 }
+
+// Text to copy, with a button that does it.
+export function CopyRow({ value, label, button, onCopied }: { value: string; label: string; button: string; onCopied?: () => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [done, setDone] = useState<{ value: string; text: string } | null>(null);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value);
+      setDone({ value, text: 'Copied' });
+      onCopied?.();
+    } catch {
+      input.current?.select();
+      setDone({ value, text: 'Press Ctrl+C' });
+    }
+  }
+  return (
+    <div className="copy">
+      <input ref={input} readOnly value={value} aria-label={label} onFocus={e => e.target.select()} onCopy={onCopied} />
+      <button type="button" className="btn primary" onClick={copy}>{done?.value === value ? done.text : button}</button>
+    </div>
+  );
+}
+
+// Runs something that takes a moment, showing an error if it fails.
+export function useTask() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function run(task: () => Promise<unknown>) {
+    setBusy(true);
+    setError('');
+    try { await task(); }
+    catch (err) { setError(errorText(err)); }
+    finally { setBusy(false); }
+  }
+  return { busy, error, run };
+}

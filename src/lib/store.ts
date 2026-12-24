@@ -1,136 +1,317 @@
-// Stand-in for a backend: accounts, trees and share links in localStorage.
-// The UI only touches data through this file, so it's the one to swap for a real API.
-// NOT secure: there are no passwords, and "read-only" is enforced only by the UI.
-import { useSyncExternalStore } from 'react';
-import type { Database, Person, Photo, Tree } from '../types';
-import { addPerson, newId, splitName } from './family';
-import { mockDatabase } from './mockData';
-import { discardUnusedPhotos } from './photos';
+// The open tree, and keeping it saved. Edits show straight away and are sent to the server shortly after.
+// The UI only touches data through this file and photos.ts.
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import type { Person, SavedTree, Tree } from '../types';
+import * as api from './api';
+import { newCode, readCode } from './code';
+import { addPerson } from './family';
+import { demoTree } from './mockData';
+import { cleanTree } from './treeData';
 
-const KEY = 'family-tree-prototype-v1';
+const CODE = 'family-tree-code'; // the tree this device opens
+const NEXT = 'family-tree-code-next'; // a replacement code, until the server confirms it
+const NOTED = 'family-tree-code-noted'; // the code that has been copied somewhere safe
+const OLD_DATA = 'family-tree-prototype-v1'; // from before there was a server
+const SAVE_DELAY = 800;
+const RETRY_DELAY = 5000;
+
+// offline: retrying. conflict: changed elsewhere, waiting for a choice. lost: the code stopped working.
+// refused: the server won't accept this version of the tree; the next edit tries again.
+export type SaveState = 'saved' | 'saving' | 'offline' | 'conflict' | 'lost' | 'refused';
+export interface State {
+  status: 'start' | 'loading' | 'unreachable' | 'ready';
+  code: string | null; // null in the demo, which is never saved
+  tree: Tree | null;
+  save: SaveState;
+  message: string; // why the last open or save failed
+  session: number; // goes up each time a tree is opened or closed
+  codeNoted: boolean;
+}
+
+// Storage can be blocked, for example in some private windows. The app still works, but won't remember the tree.
+const storage = {
+  get(key: string) { try { return localStorage.getItem(key); } catch { return null; } },
+  set(key: string, value: string) { try { localStorage.setItem(key, value); } catch { /* see above */ } },
+  remove(key: string) { try { localStorage.removeItem(key); } catch { /* see above */ } },
+};
+
+let state: State = { status: 'loading', code: null, tree: null, save: 'saved', message: '', session: 0, codeNoted: false };
+let version = 0; // the server's version that our edits are based on
+let dirty = false; // there are edits the server doesn't have
+let busy = false; // a save or code change is under way
+let loads = 0; // goes up whenever the server's copy replaces ours, which makes older undos invalid
+let timer: ReturnType<typeof setTimeout> | undefined;
+
 const listeners = new Set<() => void>();
-let db: Database = read() || mockDatabase();
-
-function read(): Database | null {
-  try {
-    const saved: Database | null = JSON.parse(localStorage.getItem(KEY) ?? 'null');
-    return saved && upgrade(saved);
-  }
-  catch { return null; } // unreadable data: start over
-}
-// Fills in fields added since the data was saved. Old `notes` become the bio, and demo people
-// who still match get their new demo profile and pictures.
-type OldPerson = Omit<Person, 'photos'> & { photos?: Photo[]; notes?: string };
-function upgrade(saved: Database): Database {
-  const demo = mockDatabase().trees[0].people;
-  for (const tree of saved.trees) {
-    tree.people = tree.people.map((old: OldPerson): Person => {
-      const twin = demo.find(d => d.id === old.id && d.first === old.first);
-      const { notes = '', ...p } = old;
-      // Demo art that has since been dropped goes too.
-      const photos = (p.photos ?? twin?.photos ?? []).filter(x => !x.src || demo.some(d => d.photos.some(y => y.id === x.id)));
-      if (p.bio !== undefined) return { ...p, photos };
-      const { birthplace = '', residence = '', occupation = '', bio = notes } = twin?.bio.startsWith(notes) ? twin : {};
-      return { ...p, birthplace, residence, occupation, bio, photos };
-    });
-  }
-  return saved;
-}
-function commit(next: Database) {
-  localStorage.setItem(KEY, JSON.stringify(next));
-  db = next;
+function set(change: Partial<State>) {
+  state = { ...state, ...change };
   listeners.forEach(fn => fn());
 }
-// Runs `change` on a copy. If it throws, nothing is saved.
-function update(change: (d: Database) => void) {
-  const next = structuredClone(db);
-  change(next);
-  commit(next);
-}
-
-// Removed photos stay stored so undo works; clear them out next time the app opens, or on reset.
-function cleanPhotos() {
-  const used = new Set(db.trees.flatMap(t => t.people.flatMap(p => p.photos.map(x => x.id))));
-  discardUnusedPhotos(used).catch(() => {}); // only housekeeping, so it can fail quietly
-}
-cleanPhotos();
-
-// Keep other tabs, such as an open share link, up to date.
-window.addEventListener('storage', e => {
-  if (e.key !== KEY && e.key !== null) return;
-  db = read() || mockDatabase();
-  listeners.forEach(fn => fn());
-});
-
 function subscribe(fn: () => void) {
   listeners.add(fn);
   return () => { listeners.delete(fn); };
 }
-const useDb = () => useSyncExternalStore(subscribe, () => db);
+export const useStore = () => useSyncExternalStore(subscribe, () => state);
 
-const treeOf = (d: Database) => d.trees.find(t => t.ownerId === d.session);
-function myTree(d: Database): Tree {
-  const tree = treeOf(d);
-  if (!tree) throw new Error('You’re signed out. Sign in again to make changes.');
-  return tree;
-}
-const normalise = (email: string) => email.trim().toLowerCase();
-
-export function useAccount() {
-  const d = useDb();
-  return { user: d.users.find(u => u.id === d.session) || null, tree: treeOf(d) || null };
-}
-export function useSharedTree(token: string | undefined) {
-  return useDb().trees.find(t => t.shareToken && t.shareToken === token) || null;
+// Fills in fields added since a tree was saved. When saved data changes shape, extend this.
+const BLANK: Omit<Person, 'id'> = { first: '', last: '', gender: '', born: null, died: null, birthplace: '', residence: '', occupation: '', bio: '', photos: [] };
+function upgrade({ name, people, links, shareToken }: Tree): Tree {
+  return { name, people: people.map(p => ({ ...BLANK, ...p })), links, shareToken };
 }
 
-export function signIn(email: string) {
-  update(d => {
-    const user = d.users.find(u => u.email === normalise(email));
-    if (!user) throw new Error('No account uses that email. Create one instead?');
-    d.session = user.id;
-  });
+// ---- Opening and closing
+
+function show(code: string | null, tree: Tree, treeVersion: number) {
+  clearTimeout(timer);
+  version = treeVersion;
+  dirty = false;
+  loads++;
+  set({ status: 'ready', code, tree, save: 'saved', message: '', codeNoted: code !== null && storage.get(NOTED) === code });
 }
-export function signUp(name: string, email: string) {
-  update(d => {
-    if (!name.trim()) throw new Error('Enter your name.');
-    if (d.users.some(u => u.email === normalise(email))) throw new Error('That email already has an account. Sign in instead.');
-    const user = { id: newId(), name: name.trim(), email: normalise(email) };
-    d.users.push(user);
-    // One tree per account, created with it and starting from them.
-    const tree: Tree = { ownerId: user.id, name: `${user.name}’s family tree`, shareToken: null, people: [], links: [] };
-    addPerson(tree, splitName(user.name));
-    d.trees.push(tree);
-    d.session = user.id;
-  });
-}
-export function signOut() {
-  update(d => { d.session = null; });
+function remember(code: string) {
+  storage.set(CODE, code);
+  storage.remove(NEXT);
 }
 
-// Returns the tree as it was, for undo.
-export function updateTree(change: (tree: Tree) => void): Tree {
-  const before = myTree(db);
-  update(d => change(myTree(d)));
-  return before;
+export const rememberedCode = () => storage.get(CODE);
+
+// Opens the tree this device used last. Also the "Try again" action.
+export async function openRemembered() {
+  const code = rememberedCode();
+  const session = state.session + 1;
+  if (!code) return set({ status: 'start', session });
+  set({ status: 'loading', session, message: '' });
+  try {
+    const next = storage.get(NEXT);
+    let tree: SavedTree, used = code;
+    try { tree = await api.loadTree(code); }
+    catch (err) {
+      // The code may have been replaced without us hearing back.
+      if (!next || !(err instanceof api.ApiError) || err.status !== 404) throw err;
+      tree = await api.loadTree(used = next);
+    }
+    if (state.session !== session) return;
+    remember(used);
+    show(used, upgrade(tree), tree.version);
+  } catch (err) {
+    if (state.session !== session) return;
+    if (err instanceof api.ApiError && !err.temporary) set({ status: 'start', message: 'The code saved on this device no longer works. Enter the new one.' });
+    else set({ status: 'unreachable', message: (err as Error).message });
+  }
 }
-// Restores content only, so undo can't bring back a share link that was turned off.
-export function restoreTree(before: Tree) {
-  update(d => {
-    const tree = treeOf(d);
-    if (tree?.ownerId === before.ownerId) Object.assign(tree, structuredClone({ people: before.people, links: before.links }));
-  });
+// The first time the main page is shown.
+export function openFirst() {
+  if (state.session === 0) openRemembered();
 }
 
-export function startSharing() {
-  const token = [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join('');
-  updateTree(t => { t.shareToken = token; });
-}
-export function stopSharing() {
-  updateTree(t => { t.shareToken = null; });
+// Throws a message for the user if the code is wrong.
+export async function openTree(text: string) {
+  const code = readCode(text);
+  if (!code) throw new Error('Codes have 12 letters and numbers, like K7QM-4XRT-9WBD.');
+  if (state.save !== 'lost') await saveNow(); // an edit link can be opened over a tree that's in use
+  const tree = await api.loadTree(code);
+  remember(code);
+  set({ session: state.session + 1 });
+  show(code, upgrade(tree), tree.version);
 }
 
-export function resetAll() {
-  commit(mockDatabase());
-  cleanPhotos();
+async function start(tree: Tree) {
+  const code = newCode();
+  const saved = await api.createTree(code, cleanTree(tree));
+  remember(code);
+  set({ session: state.session + 1 });
+  show(code, tree, saved.version);
 }
+export function startTree() {
+  const tree: Tree = { name: 'My family tree', shareToken: null, people: [], links: [] };
+  addPerson(tree, {});
+  return start(tree);
+}
+export function startDemo() {
+  set({ session: state.session + 1 });
+  show(null, demoTree(), 0);
+}
+
+// A tree made before there was a server, if this browser has one. It stays in the browser as a backup.
+export function earlierTree(): Tree | null {
+  try {
+    const old = JSON.parse(storage.get(OLD_DATA) ?? 'null');
+    const mine = old?.trees.filter((t: { ownerId: string; people: unknown[] }) => t.ownerId !== 'demo' && t.people.length) ?? [];
+    const found = mine.find((t: { ownerId: string }) => t.ownerId === old.session) ?? mine[0];
+    if (!found) return null;
+    const people = found.people.map(({ notes = '', ...p }: { notes?: string }) => ({ bio: notes, ...p }));
+    const tree = upgrade({ ...found, people, shareToken: null });
+    return { ...tree, ...cleanTree(tree) };
+  } catch { return null; }
+}
+export async function startFromEarlier() {
+  const tree = earlierTree();
+  if (tree) await start(tree);
+}
+
+// Closes the tree and forgets its code on this device.
+export async function closeTree({ discard = false } = {}) {
+  if (!discard) await saveNow();
+  if (state.code && storage.get(CODE) === state.code) { storage.remove(CODE); storage.remove(NEXT); }
+  clearTimeout(timer);
+  dirty = false;
+  set({ status: 'start', code: null, tree: null, save: 'saved', message: '', session: state.session + 1 });
+}
+
+// ---- Editing and saving
+
+// Applies `change` to a copy; if it throws, nothing changes. Returns an undo.
+export function updateTree(change: (tree: Tree) => void): () => void {
+  const before = state.tree;
+  if (!before) throw new Error('This tree is closed. Open it again to make changes.');
+  const next = structuredClone(before);
+  change(next);
+  set({ tree: next });
+  if (state.code) {
+    dirty = true;
+    if (state.save === 'saved' || state.save === 'refused') set({ save: 'saving' });
+    schedule(SAVE_DELAY);
+  }
+  const at = loads;
+  return () => {
+    if (loads !== at) throw new Error('The tree has been updated since, so that can’t be undone.');
+    updateTree(t => { Object.assign(t, structuredClone({ people: before.people, links: before.links })); });
+  };
+}
+
+function schedule(delay: number) {
+  clearTimeout(timer);
+  timer = setTimeout(save, delay);
+}
+
+async function save() {
+  clearTimeout(timer);
+  const { code, tree, session } = state;
+  if (busy || !dirty || !code || !tree || state.save === 'conflict' || state.save === 'lost') return;
+  const sent = cleanTree(tree);
+  const done = (newVersion: number) => {
+    version = newVersion;
+    dirty = state.tree !== tree;
+    set({ save: dirty ? 'saving' : 'saved', message: '' });
+  };
+  busy = true;
+  try {
+    const result = await api.saveTree(code, version, sent);
+    if (state.session === session) done(result.version);
+  } catch (err) {
+    if (state.session !== session) return;
+    const { status, temporary, message } = err as api.ApiError;
+    if (status === 409) {
+      // It may be our own save, if the reply to it got lost.
+      const theirs = await api.loadTree(code).catch(() => null);
+      if (state.session !== session) return;
+      if (!theirs) set({ save: 'offline' });
+      else if (JSON.stringify(cleanTree(upgrade(theirs))) === JSON.stringify(sent)) done(theirs.version);
+      else set({ save: 'conflict' });
+    }
+    else if (status === 404) set({ save: 'lost' });
+    else set({ save: temporary ? 'offline' : 'refused', message });
+  } finally {
+    busy = false;
+    if (dirty && state.save === 'saving') schedule(SAVE_DELAY);
+    if (dirty && state.save === 'offline') schedule(RETRY_DELAY);
+  }
+}
+
+const idle = async () => { while (busy) await new Promise(done => setTimeout(done, 50)); };
+async function saveNow() {
+  await idle();
+  await save();
+  await idle();
+  if (dirty) throw new Error('Your latest changes aren’t saved yet. Try again in a moment.');
+}
+
+// After a conflict: keep the edits made here, or take the version from elsewhere.
+export async function resolveConflict(keep: 'mine' | 'theirs') {
+  const { code, session } = state;
+  if (!code) return;
+  const theirs = await api.loadTree(code);
+  if (state.session !== session || state.save !== 'conflict') return;
+  if (keep === 'theirs') return show(code, upgrade(theirs), theirs.version);
+  version = theirs.version;
+  set({ save: 'saving' });
+  await save();
+}
+
+// Picks up changes made elsewhere, unless there are edits here to save first.
+async function refresh() {
+  const { code, session } = state;
+  if (state.status !== 'ready' || !code || dirty || busy) return;
+  const theirs = await api.loadTree(code).catch((err: api.ApiError) => err);
+  if (state.session !== session || state.code !== code || dirty || busy) return;
+  if (theirs instanceof api.ApiError) { if (theirs.status === 404) set({ save: 'lost' }); }
+  else if (theirs.version > version) show(code, upgrade(theirs), theirs.version);
+  else if (theirs.version === version && theirs.shareToken !== state.tree!.shareToken) set({ tree: { ...state.tree!, shareToken: theirs.shareToken } });
+}
+
+// ---- Codes and sharing
+
+export async function replaceCode() {
+  await saveNow();
+  const { code, session } = state;
+  if (!code) return;
+  const next = newCode();
+  storage.set(NEXT, next); // in case the reply never arrives
+  busy = true;
+  try {
+    await api.changeCode(code, next);
+    if (state.session !== session) return;
+    remember(next);
+    set({ code: next, codeNoted: false });
+  } finally {
+    busy = false;
+    if (dirty) schedule(SAVE_DELAY);
+  }
+}
+export function noteCode() {
+  if (state.code) storage.set(NOTED, state.code);
+  set({ codeNoted: true });
+}
+
+export async function setSharing(on: boolean) {
+  const { code, session } = state;
+  if (!code) return;
+  const { shareToken } = await api.setSharing(code, on);
+  if (state.session === session && state.tree) set({ tree: { ...state.tree, shareToken } });
+}
+
+type Shared = { status: 'loading' | 'missing' | 'unreachable'; tree?: undefined } | { status: 'ready'; tree: Tree };
+export function useSharedTree(token = ''): Shared & { retry: () => void } {
+  const [shared, setShared] = useState<Shared>({ status: 'loading' });
+  const [tries, setTries] = useState(0);
+  useEffect(() => {
+    let current = true, shown = 0;
+    async function load() {
+      try {
+        const tree = await api.viewTree(token);
+        if (!current || tree.version === shown) return;
+        shown = tree.version;
+        setShared({ status: 'ready', tree: upgrade(tree) });
+      } catch (err) {
+        if (!current) return;
+        if (err instanceof api.ApiError && !err.temporary) setShared({ status: 'missing' });
+        else if (!shown) setShared({ status: 'unreachable' }); // otherwise keep showing what we have
+      }
+    }
+    const onVisible = () => { if (!document.hidden) load(); };
+    load();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { current = false; document.removeEventListener('visibilitychange', onVisible); };
+  }, [token, tries]);
+  return { ...shared, retry: () => { setShared({ status: 'loading' }); setTries(n => n + 1); } };
+}
+
+// ---- Page events
+
+document.addEventListener('visibilitychange', () => { if (document.hidden) save(); else refresh(); });
+window.addEventListener('online', save);
+window.addEventListener('beforeunload', e => {
+  if (!dirty) return;
+  save();
+  e.preventDefault(); // the browser asks before closing with unsaved changes
+});

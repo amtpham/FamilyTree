@@ -204,6 +204,9 @@ dialog form, .stack { display: grid; gap: 14px; }
 .actions.start { justify-content: flex-start; }
 .actions .extra { margin-right: auto; }
 .copy { display: flex; gap: 8px; }
+.copy input { flex: 1; min-width: 0; }
+.save-state { opacity: .75; font-size: 14px; align-self: center; white-space: nowrap; }
+.save-problem { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px; padding: 8px 20px; background: var(--surface); border-bottom: 1px solid var(--line); }
 .toast-area { position: fixed; bottom: 72px; left: 16px; z-index: 5; pointer-events: none; }
 .toast button { pointer-events: auto; }
 
@@ -220,6 +223,7 @@ dialog form, .stack { display: grid; gap: 14px; }
   input.title { flex: 1 1 100%; }
   .popup { left: 0; top: auto; bottom: 0; width: 100% !important; max-height: 50%; border-radius: 18px 18px 0 0; }
   .search { flex: 1 1 140px; }
+  .save-state:not(.demo) { display: none; } /* problems still get their own bar */
   .toast-area { top: 124px; bottom: auto; }
   .add-someone small { display: none; }
   .designs { bottom: 84px; }

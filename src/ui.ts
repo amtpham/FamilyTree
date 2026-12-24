@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react';
 import type { Tree } from './types';
 
-export type DialogState = { type: 'connect'; personId: string } | { type: 'share' };
+export type DialogState = { type: 'connect'; personId: string } | { type: 'share' } | { type: 'code' };
 
 export interface Ui {
   openDialog(dialog: DialogState): void;

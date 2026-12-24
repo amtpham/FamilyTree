@@ -31,21 +31,15 @@ export interface FamilyData {
   people: Person[];
   links: Link[];
 }
-export interface Tree extends FamilyData {
-  ownerId: string;
+export interface TreeContent extends FamilyData {
   name: string;
-  shareToken: string | null;
 }
-
-export interface User {
-  id: string;
-  name: string;
-  email: string;
+export interface Tree extends TreeContent {
+  shareToken: string | null; // null while sharing is off
 }
-export interface Database {
-  session: string | null; // signed-in user's id
-  users: User[];
-  trees: Tree[];
+// As the server sends it. `version` goes up with every save, which is how clashing edits are noticed.
+export interface SavedTree extends Tree {
+  version: number;
 }
 
 export type Kind = 'parent' | 'spouse' | 'child' | 'sibling';

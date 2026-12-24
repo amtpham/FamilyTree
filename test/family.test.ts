@@ -5,9 +5,9 @@ import type { FamilyData, Role } from '../src/types';
 import * as F from '../src/lib/family';
 import { layoutTree } from '../src/lib/layout';
 import { focusBox, handlesFor, targetAt } from '../src/lib/placement';
-import { mockDatabase } from '../src/lib/mockData';
+import { demoTree } from '../src/lib/mockData';
 
-const demo = () => mockDatabase().trees[0];
+const demo = () => demoTree();
 const empty = (): FamilyData => ({ people: [], links: [] });
 
 function assertNoOverlap(tree: FamilyData) {

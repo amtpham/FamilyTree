@@ -1,16 +1,19 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import { restoreTree, updateTree, useAccount, useSharedTree } from './lib/store';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { moveOldPhotos, PhotoAccess } from './lib/photos';
+import { openFirst, openRemembered, type State, updateTree, useSharedTree, useStore } from './lib/store';
 import { setTheme, type Theme, THEMES, useTheme } from './theme';
-import type { Tree, User } from './types';
+import type { Tree } from './types';
 import { type DialogState, errorText, type Ui, UiContext } from './ui';
+import CodeDialog from './components/CodeDialog';
 import ConnectForm from './components/ConnectForm';
 import Header from './components/Header';
 import Search from './components/Search';
+import SaveProblem from './components/SaveProblem';
 import ShareDialog from './components/ShareDialog';
-import SignIn from './components/SignIn';
+import { Notice, OpenLink, Start } from './components/Start';
 import TreeScreen from './components/TreeScreen';
 
-// Routes: #/tree, #/signin, #/signup, #/view/<share token>
+// Routes: #/ (your tree, or the start screen), #/edit/<code>, #/view/<share token>
 function useRoute() {
   const hash = useSyncExternalStore(
     fn => { window.addEventListener('hashchange', fn); return () => window.removeEventListener('hashchange', fn); },
@@ -36,10 +39,18 @@ function DesignPicker() {
 
 function Screen() {
   const [screen, token] = useRoute();
-  const { user, tree } = useAccount();
+  const store = useStore();
+  const isMain = screen !== 'view' && screen !== 'edit';
+  useEffect(() => { if (isMain) openFirst(); }, [isMain]);
+
   if (screen === 'view') return <SharedView key={token} token={token} />;
-  if (!user || !tree) return <SignIn key={screen} creating={screen === 'signup'} />;
-  return <Editor key={user.id} user={user} tree={tree} />;
+  if (screen === 'edit') return <OpenLink key={token} code={token ?? ''} />;
+  if (store.status === 'loading') return <Notice title="Opening your tree…" />;
+  if (store.status === 'unreachable') {
+    return <Notice title="Your tree couldn’t be opened" text={store.message}><button className="btn primary" onClick={openRemembered}>Try again</button></Notice>;
+  }
+  if (store.status === 'start' || !store.tree) return <Start message={store.message} />;
+  return <Editor key={store.session} store={store} tree={store.tree} />;
 }
 
 // Who is selected. `find` also brings them into view, even if they were already selected.
@@ -50,7 +61,7 @@ function useSelection() {
   return { selected, setSelected, finds, find };
 }
 
-function Editor({ user, tree }: { user: User; tree: Tree }) {
+function Editor({ store, tree }: { store: State; tree: Tree }) {
   const { selected, setSelected, finds, find } = useSelection();
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const [toast, setToast] = useState<{ message: string; undo?: () => void } | null>(null);
@@ -61,6 +72,12 @@ function Editor({ user, tree }: { user: User; tree: Tree }) {
     return () => clearTimeout(timer);
   }, [toast]);
 
+  const { code } = store;
+  const access = useMemo(() => (code ? { code } : null), [code]);
+  useEffect(() => {
+    if (code) moveOldPhotos(code, tree).catch(err => setToast({ message: errorText(err) }));
+  }, []); // once for each tree opened
+
   const ui: Ui = {
     openDialog: setDialog,
     notify: message => setToast({ message }),
@@ -69,8 +86,14 @@ function Editor({ user, tree }: { user: User; tree: Tree }) {
       catch (err) { setToast({ message: errorText(err) }); }
     },
     changeWithUndo(change, message) {
-      const before = updateTree(change);
-      setToast({ message: message(), undo: () => { restoreTree(before); setToast(null); } });
+      const undo = updateTree(change);
+      setToast({
+        message: message(),
+        undo: () => {
+          try { undo(); setToast(null); }
+          catch (err) { setToast({ message: errorText(err) }); }
+        },
+      });
     },
   };
   const personId = dialog && 'personId' in dialog ? dialog.personId : undefined;
@@ -78,11 +101,13 @@ function Editor({ user, tree }: { user: User; tree: Tree }) {
   const close = () => setDialog(null);
 
   return (
-    <UiContext value={ui}>
-      <Header user={user} tree={tree} onFind={find} />
+    <PhotoAccess value={access}><UiContext value={ui}>
+      <Header store={store} tree={tree} onFind={find} />
+      <SaveProblem store={store} />
       <TreeScreen tree={tree} selected={selected} finds={finds} onSelect={setSelected} canEdit />
       {dialog?.type === 'connect' && person && <ConnectForm tree={tree} me={person} onClose={close} />}
       {dialog?.type === 'share' && <ShareDialog tree={tree} onClose={close} />}
+      {dialog?.type === 'code' && store.code && <CodeDialog code={store.code} onClose={close} />}
       <div className="toast-area" role="status">
         {toast && (
           <div className="toast">
@@ -91,32 +116,33 @@ function Editor({ user, tree }: { user: User; tree: Tree }) {
           </div>
         )}
       </div>
-    </UiContext>
+    </UiContext></PhotoAccess>
   );
 }
 
 function SharedView({ token }: { token: string | undefined }) {
-  const tree = useSharedTree(token);
+  const { status, tree, retry } = useSharedTree(token);
+  const access = useMemo(() => ({ viewToken: token ?? '' }), [token]);
   const { selected, setSelected, finds, find } = useSelection();
+  if (status === 'loading') return <Notice title="Opening the tree…" />;
+  if (status === 'unreachable') {
+    return <Notice title="The tree couldn’t be opened" text="Check your internet and try again."><button className="btn primary" onClick={retry}>Try again</button></Notice>;
+  }
   if (!tree) {
     return (
-      <main className="center">
-        <div className="signin">
-          <h1>This link isn’t available</h1>
-          <p>It may have been turned off. Ask the person who shared it for a new one.</p>
-          <a href="#/">Go to Family Tree</a>
-        </div>
-      </main>
+      <Notice title="This link isn’t available" text="It may have been turned off. Ask the person who shared it for a new one.">
+        <a href="#/">Go to Family Tree</a>
+      </Notice>
     );
   }
   return (
-    <>
+    <PhotoAccess value={access}>
       <header>
         <h1 className="title">{tree.name}</h1>
         <span className="badge">View only</span>
         {tree.people.length > 0 && <Search tree={tree} onFind={find} />}
       </header>
       <TreeScreen tree={tree} selected={selected} finds={finds} onSelect={setSelected} canEdit={false} />
-    </>
+    </PhotoAccess>
   );
 }
