@@ -1,0 +1,53 @@
+export type Gender = '' | 'female' | 'male';
+
+export interface Person {
+  id: string;
+  first: string;
+  last: string;
+  gender: Gender;
+  born: number | null;
+  died: number | null;
+  birthplace: string;
+  residence: string;
+  occupation: string;
+  bio: string;
+  photos: Photo[]; // the first is the main picture
+}
+export interface Photo {
+  id: string;
+  src?: string; // built-in demo art only; uploaded images are looked up by id
+}
+export type PersonFields = Partial<Omit<Person, 'id'>>;
+
+// 'parent': `from` is the parent of `to`. 'spouse': order doesn't matter.
+export interface Link {
+  type: 'parent' | 'spouse';
+  from: string;
+  to: string;
+}
+
+export interface FamilyData {
+  people: Person[];
+  links: Link[];
+}
+export interface Tree extends FamilyData {
+  ownerId: string;
+  name: string;
+  shareToken: string | null;
+}
+
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+}
+export interface Database {
+  session: string | null; // signed-in user's id
+  users: User[];
+  trees: Tree[];
+}
+
+export type Kind = 'parent' | 'spouse' | 'child' | 'sibling';
+export type Role =
+  | 'mother' | 'father' | 'parent' | 'wife' | 'husband' | 'spouse'
+  | 'daughter' | 'son' | 'child' | 'sister' | 'brother' | 'sibling';

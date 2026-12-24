@@ -1,0 +1,167 @@
+import {
+  type Announcements, closestCenter, DndContext, type DragEndEvent, KeyboardSensor, MouseSensor, TouchSensor, useSensor, useSensors,
+} from '@dnd-kit/core';
+import { rectSortingStrategy, SortableContext, sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+import { type ChangeEvent, useRef, useState } from 'react';
+import { addPhotos, fullName, movePhoto, removePhoto } from '../lib/family';
+import { savePhoto, usePhotoUrl } from '../lib/photos';
+import { updateTree } from '../lib/store';
+import type { Person, Photo } from '../types';
+import { errorText, useUi } from '../ui';
+import { Dialog } from './Form';
+
+// Someone's main picture, or their initials. Decorative: their name is always next to it.
+export function Avatar({ person }: { person: Person }) {
+  const url = usePhotoUrl(person.photos[0]);
+  return (
+    <span className="avatar" aria-hidden="true">
+      {url ? <img src={url} alt="" draggable={false} /> : [person.first, person.last].map(n => [...n][0]).join('')}
+    </span>
+  );
+}
+
+function PhotoImage({ photo, alt }: { photo: Photo; alt: string }) {
+  const url = usePhotoUrl(photo);
+  return url ? <img src={url} alt={alt} draggable={false} /> : null;
+}
+
+// Thumbnails of every photo; clicking one opens the viewer. Editors can add, remove and drag to reorder.
+export function Gallery({ person, canEdit }: { person: Person; canEdit: boolean }) {
+  const ui = useUi();
+  const input = useRef<HTMLInputElement>(null);
+  const [viewing, setViewing] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [sorting, setSorting] = useState(false);
+  const { photos } = person;
+
+  // Small thresholds, so a click still opens a photo and a swipe still scrolls.
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
+    // Space picks a photo up; Enter is left alone because it opens the photo.
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+      keyboardCodes: { start: ['Space'], cancel: ['Escape'], end: ['Space', 'Enter', 'Tab'] },
+    }),
+  );
+  function drop({ active, over }: DragEndEvent) {
+    setSorting(false);
+    if (!over || over.id === active.id) return;
+    const to = photos.findIndex(p => p.id === over.id);
+    ui.changeWithUndo(t => movePhoto(t, person.id, String(active.id), to), to === 0 ? 'Main picture changed' : 'Photos reordered');
+  }
+  const place = (id: string | number) => `position ${photos.findIndex(p => p.id === id) + 1} of ${photos.length}`;
+  const announcements: Announcements = {
+    onDragStart: ({ active }) => `Picked up the photo in ${place(active.id)}.`,
+    onDragOver: ({ over }) => (over ? `Over ${place(over.id)}.` : undefined),
+    onDragEnd: ({ over }) => (over ? `Dropped in ${place(over.id)}.` : 'Photo put back.'),
+    onDragCancel: () => 'Photo put back.',
+  };
+
+  async function add(e: ChangeEvent<HTMLInputElement>) {
+    const files = [...(e.target.files ?? [])];
+    e.target.value = ''; // so the same file can be picked again
+    if (!files.length) return;
+    setBusy(true);
+    const results = await Promise.allSettled(files.map(savePhoto));
+    setBusy(false);
+    const saved = results.flatMap(r => (r.status === 'fulfilled' ? [r.value] : []));
+    const failed = files.filter((_, i) => results[i].status === 'rejected').map(f => f.name);
+    try {
+      if (saved.length) updateTree(t => addPhotos(t, person.id, saved));
+      ui.notify(failed.length
+        ? `Couldn’t add ${failed.join(', ')}. Try a JPG or PNG.`
+        : saved.length === 1 ? 'Photo added' : `${saved.length} photos added`);
+    } catch (err) { ui.notify(errorText(err)); }
+  }
+
+  return (
+    <>
+      <DndContext sensors={sensors} collisionDetection={closestCenter}
+        accessibility={{ announcements, screenReaderInstructions: { draggable: 'Press Space to pick up a photo, the arrow keys to move it, and Space again to drop it.' } }}
+        onDragStart={() => setSorting(true)} onDragEnd={drop} onDragCancel={() => setSorting(false)}>
+        <SortableContext items={photos} strategy={rectSortingStrategy} disabled={!canEdit}>
+          <div className={sorting ? 'gallery sorting' : 'gallery'}>
+            {photos.map((photo, i) => (
+              <Thumb key={photo.id} person={person} index={i} canEdit={canEdit} onView={() => setViewing(i)} />
+            ))}
+            {canEdit && (
+              <button className="thumb add" disabled={busy} onClick={() => input.current!.click()}>{busy ? 'Adding…' : 'Add photos'}</button>
+            )}
+          </div>
+        </SortableContext>
+      </DndContext>
+      {canEdit && <input ref={input} type="file" accept="image/*" multiple hidden onChange={add} />}
+      {viewing !== null && photos.length > 0 && (
+        <PhotoViewer person={person} index={Math.min(viewing, photos.length - 1)} onMove={setViewing} canEdit={canEdit} onClose={() => setViewing(null)} />
+      )}
+    </>
+  );
+}
+
+function Thumb({ person, index, canEdit, onView }: { person: Person; index: number; canEdit: boolean; onView: () => void }) {
+  const ui = useUi();
+  const photo = person.photos[index], position = `${index + 1} of ${person.photos.length}`;
+  const { setNodeRef, attributes, listeners, transform, transition, isDragging } = useSortable({ id: photo.id });
+
+  return (
+    <div ref={setNodeRef} className={isDragging ? 'thumb-box dragged' : 'thumb-box'}
+      style={{ transform: CSS.Translate.toString(transform), transition }}>
+      <button className="thumb" {...(canEdit && { ...attributes, ...listeners })} aria-label={`View photo ${position}`} onClick={onView}>
+        <PhotoImage photo={photo} alt="" />
+      </button>
+      {canEdit && index === 0 && person.photos.length > 1 && <span className="main-badge">Main</span>}
+      {canEdit && (
+        <button className="thumb-remove" title="Remove photo" aria-label={`Remove photo ${position}`}
+          onClick={e => {
+            e.currentTarget.closest<HTMLElement>('.popup')?.focus(); // this button is about to disappear
+            ui.changeWithUndo(t => removePhoto(t, person.id, photo.id), 'Photo removed');
+          }}>
+          <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" /></svg>
+        </button>
+      )}
+    </div>
+  );
+}
+
+function PhotoViewer({ person, index, onMove, canEdit, onClose }: {
+  person: Person; index: number; onMove: (index: number) => void; canEdit: boolean; onClose: () => void;
+}) {
+  const ui = useUi();
+  const count = person.photos.length, photo = person.photos[index];
+  const step = (by: number) => onMove((index + by + count) % count);
+
+  function remove() {
+    ui.changeWithUndo(t => removePhoto(t, person.id, photo.id), 'Photo removed');
+    if (count === 1) onClose();
+  }
+
+  return (
+    <Dialog title={fullName(person)} onClose={onClose} wide>
+      <div className="viewer" onKeyDown={e => {
+        if (e.key === 'ArrowLeft') step(-1);
+        if (e.key === 'ArrowRight') step(1);
+      }}>
+        <div className="viewer-image"><PhotoImage photo={photo} alt={`${fullName(person)}, photo ${index + 1} of ${count}`} /></div>
+        <div className="actions">
+          {count > 1 && (
+            <div className="extra">
+              <button className="btn" onClick={() => step(-1)}>Previous</button>
+              <span>{index + 1} of {count}</span>
+              <button className="btn" onClick={() => step(1)}>Next</button>
+            </div>
+          )}
+          {canEdit && <button className="btn quiet danger" onClick={remove}>Remove photo</button>}
+          {canEdit && index > 0 && (
+            <button className="btn" onClick={() => {
+              ui.changeWithUndo(t => movePhoto(t, person.id, photo.id, 0), 'Main picture changed');
+              onMove(0);
+            }}>Use as main picture</button>
+          )}
+          <button className="btn primary" onClick={onClose}>Done</button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}

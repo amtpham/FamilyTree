@@ -1,0 +1,105 @@
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { restoreTree, updateTree, useAccount, useSharedTree } from './lib/store';
+import type { Tree, User } from './types';
+import { type DialogState, type Ui, UiContext } from './ui';
+import Header from './components/Header';
+import PersonForm from './components/PersonForm';
+import RelativeForm from './components/RelativeForm';
+import Search from './components/Search';
+import ShareDialog from './components/ShareDialog';
+import SignIn from './components/SignIn';
+import TreeScreen from './components/TreeScreen';
+
+// Routes: #/tree, #/signin, #/signup, #/view/<share token>
+function useRoute() {
+  const hash = useSyncExternalStore(
+    fn => { window.addEventListener('hashchange', fn); return () => window.removeEventListener('hashchange', fn); },
+    () => window.location.hash,
+  );
+  return hash.replace(/^#\/?/, '').split('/');
+}
+
+export default function App() {
+  const [screen, token] = useRoute();
+  const { user, tree } = useAccount();
+  if (screen === 'view') return <SharedView key={token} token={token} />;
+  if (!user || !tree) return <SignIn key={screen} creating={screen === 'signup'} />;
+  return <Editor key={user.id} user={user} tree={tree} />;
+}
+
+// Who is selected. `find` also brings them into view, even if they were already selected.
+function useSelection() {
+  const [selected, setSelected] = useState<string | null>(null);
+  const [finds, setFinds] = useState(0);
+  const find = (id: string) => { setSelected(id); setFinds(n => n + 1); };
+  return { selected, setSelected, finds, find };
+}
+
+function Editor({ user, tree }: { user: User; tree: Tree }) {
+  const { selected, setSelected, finds, find } = useSelection();
+  const [dialog, setDialog] = useState<DialogState | null>(null);
+  const [toast, setToast] = useState<{ message: string; undo?: () => void } | null>(null);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), toast.undo ? 8000 : 3000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  const ui: Ui = {
+    openDialog: setDialog,
+    select: setSelected,
+    notify: message => setToast({ message }),
+    changeWithUndo(change, message) {
+      const before = updateTree(change);
+      setToast({ message, undo: () => { restoreTree(before); setToast(null); } });
+    },
+  };
+  const personId = dialog && 'personId' in dialog ? dialog.personId : undefined;
+  const person = tree.people.find(p => p.id === personId);
+  const close = () => setDialog(null);
+
+  return (
+    <UiContext value={ui}>
+      <Header user={user} tree={tree} onFind={find} />
+      <TreeScreen tree={tree} selected={selected} finds={finds} onSelect={setSelected} canEdit />
+      {dialog?.type === 'person' && <PersonForm tree={tree} person={person} onClose={close} />}
+      {dialog?.type === 'relative' && person && <RelativeForm tree={tree} me={person} startRole={dialog.role} onClose={close} />}
+      {dialog?.type === 'share' && <ShareDialog tree={tree} onClose={close} />}
+      <div className="toast-area" role="status">
+        {toast && (
+          <div className="toast">
+            {toast.message}
+            {toast.undo && <button type="button" onClick={toast.undo}>Undo</button>}
+          </div>
+        )}
+      </div>
+    </UiContext>
+  );
+}
+
+function SharedView({ token }: { token: string | undefined }) {
+  const tree = useSharedTree(token);
+  const { selected, setSelected, finds, find } = useSelection();
+  if (!tree) {
+    return (
+      <main className="center">
+        <div className="signin">
+          <h1>This link isn’t available</h1>
+          <p>It may have been turned off. Ask the person who shared it for a new one.</p>
+          <a href="#/">Go to Family Tree</a>
+        </div>
+      </main>
+    );
+  }
+  return (
+    <>
+      <header>
+        <h1 className="title">{tree.name}</h1>
+        <span className="badge">View only</span>
+        {tree.people.length > 0 && <Search tree={tree} onFind={find} />}
+      </header>
+      <TreeScreen tree={tree} selected={selected} finds={finds} onSelect={setSelected} canEdit={false} />
+    </>
+  );
+}
