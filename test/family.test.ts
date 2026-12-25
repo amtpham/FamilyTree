@@ -72,6 +72,8 @@ test('layout copes with random valid trees', () => {
       } catch { /* rejected as invalid */ }
     }
     assertNoOverlap(t);
+    assertLinesClear(t);
+    assert.ok(Math.max(0, ...Object.values(layoutTree(t).generation)) < 25, 'no more rows than people');
   }
 });
 
@@ -102,7 +104,7 @@ test('new relatives start blank, and a missing parent is shared by siblings', ()
 test('spots around a card match what is possible', () => {
   const t = sample(), layout = layoutTree(t);
   const spots = (id: string) => handlesFor(t, layout, id, 1).map(h => h.key).sort();
-  assert.deepEqual(spots('margaret'), ['child-george', 'child-peter', 'sibling', 'spouse']); // has both parents
+  assert.deepEqual(spots('margaret'), ['child-george', 'child-peter', 'sibling']); // has both parents and a partner
   assert.deepEqual(spots('iris'), ['child-', 'parent', 'sibling', 'spouse']);
 
   const { x, y } = layout.pos.peter, at = (dx: number, dy: number) => targetAt(t, layout, 'iris', x + dx, y + layout.H / 2 + dy);
@@ -194,4 +196,154 @@ test('nonbinary people get neutral words, and a gender is never overwritten', ()
   assert.equal(F.roleName('child', claire), 'child');
   F.addRelationship(t, { personId: 'owen', role: 'wife', relativeId: 'claire' });
   assert.equal(claire.gender, 'nonbinary');
+});
+
+test('new partners can share the children who have no second parent', () => {
+  const t = empty();
+  const add = (first: string) => F.addPerson(t, { first });
+  const [ana, leo, mia, zoe, dad] = ['Ana', 'Leo', 'Mia', 'Zoe', 'Dad'].map(add);
+  for (const c of [leo, mia, zoe]) F.addRelationship(t, { personId: ana, role: 'child', relativeId: c });
+  const { id: bo } = F.addRelative(t, ana, 'spouse', {});
+  t.links.push({ type: 'parent', from: dad, to: zoe });
+  const [group, ...rest] = F.childrenToShare(t, ana, bo);
+  assert.deepEqual([group.newParentId, group.children.map(c => c.first), rest.length], [bo, ['Leo', 'Mia'], 0]);
+  F.linkChildren(t, bo, [leo]);
+  assert.deepEqual(F.parentsOf(t, leo).sort(), [ana, bo].sort());
+  assert.deepEqual(F.childrenToShare(t, ana, bo)[0].children.map(c => c.first), ['Mia']);
+});
+
+test('sharing children works both ways, and never offers an impossible parent', () => {
+  const t = empty();
+  const [a, b, kidA, kidB] = ['A', 'B', 'KidA', 'KidB'].map(first => F.addPerson(t, { first }));
+  F.addRelationship(t, { personId: a, role: 'child', relativeId: kidA });
+  F.addRelationship(t, { personId: b, role: 'child', relativeId: kidB });
+  F.addRelationship(t, { personId: a, role: 'spouse', relativeId: b });
+  assert.deepEqual(F.childrenToShare(t, a, b).map(g => [g.newParentId, g.children.map(c => c.id)]), [[b, [kidA]], [a, [kidB]]]);
+  t.links.push({ type: 'spouse', from: kidA, to: b });
+  assert.deepEqual(F.childrenToShare(t, a, b).map(g => g.newParentId), [a]);
+});
+
+test('brothers and sisters stay level when one marries into a family with more generations', () => {
+  const t = empty();
+  const add = (...names: string[]) => names.map(first => F.addPerson(t, { first }));
+  const parentOf = (parent: string, ...kids: string[]) => kids.forEach(c => F.addRelationship(t, { personId: parent, role: 'child', relativeId: c }));
+  const [dad, an, hanh, salina, niece, husband, his, hisGrand, hisGreat, child] =
+    add('Dad', 'An', 'Hanh', 'Salina', 'Niece', 'Husband', 'HisDad', 'HisGrandad', 'HisGreatGrandad', 'Child');
+  parentOf(dad, an, hanh, salina);
+  parentOf(an, niece);
+  F.addRelationship(t, { personId: salina, role: 'spouse', relativeId: husband });
+  parentOf(salina, child);
+  parentOf(husband, child);
+  // Growing one side a generation at a time must never pull the other side apart.
+  for (const [older, younger] of [[his, husband], [hisGrand, his], [hisGreat, hisGrand]]) {
+    parentOf(older, younger);
+    const { generation: g } = layoutTree(t);
+    assert.deepEqual([g[an], g[hanh], g[husband]], [g[salina], g[salina], g[salina]]);
+    assert.deepEqual([g[dad], g[niece], g[child]], [g[salina] - 1, g[salina] + 1, g[salina] + 1]);
+  }
+  // A marriage across generations can't be drawn perfectly, but only moves the people it has to.
+  const [late] = add('Late');
+  parentOf(niece, late);
+  const [uncle] = add('Uncle');
+  parentOf(dad, uncle);
+  F.addRelationship(t, { personId: uncle, role: 'spouse', relativeId: late });
+  const { generation: g } = layoutTree(t);
+  assert.equal(g[uncle], g[late]);
+  assert.deepEqual([g[an], g[hanh]], [g[salina], g[salina]]);
+  assertNoOverlap(t);
+});
+
+// Every upright and sideways stretch of a line to a child, checked against every card it isn't about.
+function assertLinesClear(tree: FamilyData) {
+  const { pos, paths, W, H } = layoutTree(tree);
+  for (const p of paths.filter(p => p.kind === 'child')) {
+    const child = p.id.slice(6), own = [child, ...F.parentsOf(tree, child)];
+    let x = 0, y = 0;
+    for (const [, command, rest] of p.d.matchAll(/([MVHQ])([^MVHQ]*)/g)) {
+      const n = rest.trim().split(/\s+/).map(Number);
+      const [nx, ny] = command === 'V' ? [x, n[0]] : command === 'H' ? [n[0], y] : n.slice(-2);
+      if (command !== 'M') for (const { id } of tree.people) {
+        const c = pos[id], hits = Math.max(x, nx) > c.x - W / 2 + 1 && Math.min(x, nx) < c.x + W / 2 - 1 && Math.max(y, ny) > c.y + 1 && Math.min(y, ny) < c.y + H - 1;
+        assert.ok(!hits || own.includes(id), `the line to ${child} runs behind ${id}`);
+      }
+      [x, y] = [nx, ny];
+    }
+    assert.ok(Math.abs(x - pos[child].x) < 0.01 && Math.abs(y - pos[child].y) < 0.01, 'the line reaches the child');
+  }
+}
+
+test('lines never run behind a card, even when someone marries into a later generation', () => {
+  const t = sample();
+  assertLinesClear(t);
+  // Margaret's brother-in-law's family: an uncle who marries someone a generation, then two, below him.
+  for (const partner of ['ben', 'nora']) {
+    const t = sample(), uncle = F.addPerson(t, { first: 'Uncle' });
+    F.addRelationship(t, { personId: 'walter', role: 'child', relativeId: uncle, otherParentId: 'ruth' });
+    F.addRelationship(t, { personId: uncle, role: 'spouse', relativeId: partner });
+    const pos = assertNoOverlap(t);
+    assert.equal(pos[uncle].y, pos[partner].y);
+    assertLinesClear(t);
+  }
+});
+
+test('deleting someone who holds the family together leaves a blank card', () => {
+  const t = empty(), [mum, a, b] = ['Mum', 'A', 'B'].map(first => F.addPerson(t, { first, bio: 'x' }));
+  for (const c of [a, b]) F.addRelationship(t, { personId: mum, role: 'child', relativeId: c });
+  assert.equal(F.deletePerson(t, mum), true);
+  assert.deepEqual([F.siblingsOf(t, a), F.isPlaceholder(F.person(t, mum))], [[b], true]);
+  assert.equal(F.deletePerson(t, mum), false, 'the blank card can be deleted too');
+  assert.equal(t.people.length, 2);
+  // Nobody depends on Theo, and Walter's children still have Ruth.
+  const s = sample();
+  assert.deepEqual([F.deletePerson(s, 'theo'), F.deletePerson(s, 'walter'), s.people.length], [false, false, 19]);
+  assert.equal(F.deletePerson(s, 'ruth'), true);
+});
+
+test('a real parent takes over a blank one', () => {
+  const t = empty(), [a, b, mum, dad] = ['A', 'B', 'Mum', 'Dad'].map(first => F.addPerson(t, { first }));
+  F.addRelationship(t, { personId: a, role: 'sibling', relativeId: b }); // makes a blank parent
+  F.addRelationship(t, { personId: a, role: 'mother', relativeId: mum });
+  F.addRelationship(t, { personId: a, role: 'father', relativeId: dad });
+  assert.equal(t.people.length, 4);
+  assert.deepEqual([F.parentsOf(t, a), F.parentsOf(t, b)], [[mum, dad], [mum]]);
+});
+
+test('one partner each, but trees that already have more still work', () => {
+  const t = sample(), extra = F.addPerson(t, { first: 'Extra' });
+  assert.throws(() => F.addRelationship(t, { personId: 'anna', role: 'spouse', relativeId: extra }), /Anna already has a partner, Chris/);
+  assert.throws(() => F.addRelationship(t, { personId: extra, role: 'spouse', relativeId: 'anna' }), /already has a partner/);
+  // A second parent for Kit can only be Anna's partner, so that's who gets linked.
+  const kit = F.addPerson(t, { first: 'Kit' });
+  F.addRelationship(t, { personId: 'anna', role: 'child', relativeId: kit });
+  assert.throws(() => F.addRelationship(t, { personId: kit, role: 'parent', relativeId: extra }), /already has a partner/);
+  assert.deepEqual([F.addRelative(t, kit, 'parent', {}).id, F.parentsOf(t, kit)], ['chris', ['anna', 'chris']]);
+  t.links.push({ type: 'spouse', from: 'margaret', to: extra });
+  assertNoOverlap(t);
+  F.addRelationship(t, { personId: 'margaret', role: 'child', relativeId: F.addPerson(t, {}), otherParentId: extra });
+});
+
+test('unlikely years get a note', () => {
+  const t = sample(), note = (id: string, born: number | null, died: number | null = null) => {
+    const copy = structuredClone(t);
+    F.updatePerson(copy, id, { born, died });
+    return F.yearsNote(copy, id, 2026);
+  };
+  for (const { id } of t.people) assert.equal(F.yearsNote(t, id, 2026), null, id);
+  assert.match(note('nora', 1950)!, /isn’t younger/);
+  assert.match(note('anna', 2010)!, /would have been 7/);
+  assert.match(note('leo', 2990)!, /hasn’t happened/);
+  assert.match(note('walter', 1931, 1950)!, /after Walter died/);
+  assert.match(note('iris', 1800, 1999)!, /199 years old/);
+  assert.equal(note('anna', null), null);
+});
+
+test('partners from two generations of one family don’t stretch the tree', () => {
+  const t = empty(), [ann, kid, dan, baby] = ['Ann', 'Kid', 'Dan', 'Baby'].map(first => F.addPerson(t, { first }));
+  F.addRelationship(t, { personId: ann, role: 'child', relativeId: kid });
+  t.links.push({ type: 'spouse', from: dan, to: ann }, { type: 'spouse', from: dan, to: kid }); // from before the limit of one
+  F.addRelationship(t, { personId: kid, role: 'child', relativeId: baby, otherParentId: dan });
+  const { generation: g } = layoutTree(t);
+  assert.deepEqual([g[ann], g[dan], g[kid], g[baby]], [0, 0, 1, 2]);
+  assertNoOverlap(t);
+  assertLinesClear(t);
 });

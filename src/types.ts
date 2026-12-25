@@ -15,8 +15,12 @@ export interface Person {
   occupation: string;
   bio: string;
   photos: Photo[]; // the first is the main picture
+  look?: Look; // parts of their drawn character chosen by hand
   order?: number; // place among siblings once arranged by hand; otherwise they go by birth year
 }
+// Choices for the drawn character. Whatever is missing is picked automatically. The options are in Character.tsx.
+export type LookPart = 'hair' | 'glasses' | 'face' | 'beard' | 'clothes';
+export type Look = Partial<Record<LookPart, string>>;
 export interface Photo {
   id: string;
 }

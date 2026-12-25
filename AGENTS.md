@@ -27,6 +27,11 @@ It's a side project: everything should run on **free plans**. It runs on Cloudfl
 - Adding someone places a blank circle straight away, and it grows into a card as details are filled in.
 - People are added with the + buttons around a card, or by dragging "Add someone" onto the tree.
 - Existing members can be dragged too. As a child or sibling they leave their old parents; as a partner or parent they keep existing ties. Their partner and children come with them. Dropping beside a sibling changes the order.
+- When two people become partners, by any route, the app asks at once which children they share. Only children with one parent are listed, all ticked unless both people have some (probably a stepfamily), and one Undo covers both steps.
+- One partner per person, counting anyone they share a child with. Trees from before this limit keep any extra partners.
+- A child has at most two parents. If one parent already has a partner, "+ Parent" links that partner.
+- A real parent takes over a blank one. Deleting someone who holds relatives together leaves a blank card; deleting that removes it for good.
+- Unlikely years get a gentle note in the editor's profile popup, never a block.
 - Changes are undoable from a message instead of asking for confirmation.
 
 **Gender**
@@ -52,12 +57,14 @@ It's a side project: everything should run on **free plans**. It runs on Cloudfl
 
 **Photos**
 - Every card shows a main picture. Without one, a drawn character is used (liked: cozy and welcoming). Characters avoid skin tones on purpose. Never guess a gender: show a plain silhouette until one is set. Nonbinary people get the more androgynous hairstyles, and no beards.
+- Characters can be edited ("Edit look"): hair, expression, glasses, facial hair and clothes, with every option open to everyone. Only what's chosen is stored (`look`); the rest stays automatic, so hair still goes grey. Never rename or remove an option in `Character.tsx`, because the names are saved in trees.
 - Albums support adding, removing (X on hover, or in the enlarged view) and drag to reorder. The first photo is the main one.
 
 **Reading the tree**
 - Cards are upright, portrait above name, because trees run out of width before height. Faces and names come first.
 - The tree always opens showing everyone, on every screen size. Opening zoomed in on one family was rejected: it looks like a random spot. Zooming out hides the years and enlarges names, then shows faces only.
 - The + buttons are quiet, always labelled, and never cover a card or each other. A test covers this.
+- Brothers and sisters are always level, and parents one row above, however many generations each side has. Only a marriage across generations may bend this; the cards then spread apart so no line runs behind one. Tests cover both.
 - People who aren't connected yet stand beside the tree.
 - A profile shows years as two fields side by side, like "1988 – present". A blank second field means the person is living.
 
@@ -73,6 +80,7 @@ It's a side project: everything should run on **free plans**. It runs on Cloudfl
 ## Still open
 
 - Photo captions, cropping the main picture, full dates instead of years.
+- Remarriage and half-siblings: held for a later release. Two partners per person already draws cleanly (`MAX_PARTNERS` in `family.ts`), but first make "+ Parent" ask which partner, and leave children unticked when adding a second partner.
 - A person can have at most two parents; adoptive and step-parents aren't modelled.
 
 ## Working on it
@@ -112,7 +120,7 @@ Wrangler and its Vite plugin are pinned to versions that run on Node 22.14; newe
 ### Conventions
 
 - Keep `src/lib` rules free of UI code and tested. Rules throw errors with messages written for users.
-- When saved data changes shape, update `cleanTree()` in `treeData.ts` (it drops fields it doesn't know) and `upgrade()` in `store.ts`, so existing trees keep working.
+- When saved data changes shape, update `cleanTree()` in `treeData.ts` (it drops fields it doesn't know) and `upgrade()` in `store.ts`, so existing trees keep working. Only add fields. Then raise `FORMAT` and extend `formatNeeded()`: they stop a page left open since before an update from erasing the new details.
 - Never edit a migration that has been deployed; add a new one.
 - Everything must also work in the view-only shared page, on phones (drag is press-and-hold) and by keyboard.
 - Interface text is short, plain and friendly, in sentence case.

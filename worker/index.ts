@@ -1,7 +1,7 @@
 // The API. Page files are served by Cloudflare; only /api/* reaches this code.
 // Editing needs the tree's code, sent as "Authorization: Bearer <code>". View tokens only ever read.
 import { readCode } from '../src/lib/code';
-import { cleanTree, MAX_BYTES } from '../src/lib/treeData';
+import { cleanTree, FORMAT, formatNeeded, MAX_BYTES } from '../src/lib/treeData';
 import type { SavedTree } from '../src/types';
 import { addPhoto, deleteUnused, getPhoto, listPhotos, markUnused } from './photos';
 import { type Env, Problem, reply } from './shared';
@@ -75,8 +75,13 @@ async function route(request: Request, env: Env): Promise<Response> {
   if (action === 'GET /api/tree') return reply(saved(await treeFor(request, env)));
 
   if (action === 'PUT /api/tree') {
-    const { id } = await treeFor(request, env);
+    const { id, data } = await treeFor(request, env);
     const body = await readBody(request);
+    // A page open since before an update would drop details it doesn't know about.
+    const format = typeof body.format === 'number' ? body.format : 1;
+    if (format < FORMAT && format < formatNeeded(JSON.parse(data))) {
+      throw new Problem(426, 'Family Tree has been updated. Note your last change, then refresh this page.');
+    }
     const { name, people, links } = readTree(body.tree);
     if (typeof body.version !== 'number') throw new Problem(400, 'That request couldn’t be read.');
     // Checking the version in the same statement means two saves can't both win.

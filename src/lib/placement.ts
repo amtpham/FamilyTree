@@ -1,7 +1,7 @@
 // Where new people can go. A spot around a card *is* the relationship:
 // above = parent, beside = partner, below = child, top corner = sibling. No DOM.
 import type { FamilyData } from '../types';
-import { childrenOf, parentsOf, partnersOf, siblingsOf } from './family';
+import { childrenOf, isPlaceholder, MAX_PARTNERS, parentsOf, partnersOf, person, siblingsOf } from './family';
 import type { Layout } from './layout';
 
 export type Spot = 'parent' | 'spouse' | 'child' | 'sibling';
@@ -41,7 +41,8 @@ export function handlesFor(tree: FamilyData, layout: Layout, id: string, k: numb
     return near.some(o => partners.includes(o)) ? 2 : near.length ? 1 : 0;
   };
   const side = crowding(-1) < crowding(1) ? -1 : 1;
-  if (crowding(side) === 0) handles.push({ key: 'spouse', spot: 'spouse', x: me.x + side * (W / 2 + 48 * s), y: me.y + 44 });
+  if (partners.length >= MAX_PARTNERS) { /* no room for another */ }
+  else if (crowding(side) === 0) handles.push({ key: 'spouse', spot: 'spouse', x: me.x + side * (W / 2 + 48 * s), y: me.y + 44 });
   else {
     const taken = handles.filter(h => h.spot === 'child').map(h => h.x);
     const x = [me.x, me.x + side * half, me.x - side * half].find(at => taken.every(t => Math.abs(t - at) >= half - 1)) ?? me.x + side * 2 * half;
@@ -67,7 +68,7 @@ export function targetAt(tree: FamilyData, { pos, W, H }: Layout, carried: strin
     const distance = pull * Math.max(Math.abs(dx) / (W / 2 + 60), Math.abs(dy) / (H / 2 + 60));
     if (distance >= bestDistance) continue;
     const beside = Math.abs(dx) > W / 2 - 30 && Math.abs(dy) < H / 2;
-    const above: Spot = Math.abs(dx) > 38 || parentsOf(tree, id).length === 2 ? 'sibling' : 'parent';
+    const above: Spot = Math.abs(dx) > 38 || parentsOf(tree, id).filter(p => !isPlaceholder(person(tree, p))).length === 2 ? 'sibling' : 'parent';
     const spot = siblings.includes(id) && (beside || dy < 0) ? (dx < 0 ? 'before' : 'after') : beside ? 'spouse' : dy < 0 ? above : 'child';
     const gap = (other: string) => Math.abs((pos[id].x + pos[other].x) / 2 - x);
     const otherParentId = spot === 'child' ? partnersOf(tree, id).filter(p => p !== carried).sort((a, b) => gap(a) - gap(b))[0] : undefined;

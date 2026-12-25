@@ -1,7 +1,12 @@
 // What gets saved for a tree, and the check it must pass. Shared by the app and the Worker.
-import type { Gender, Link, Person, TreeContent } from '../types';
+import type { Gender, Link, Look, LookPart, Person, TreeContent } from '../types';
 
 export const MAX_BYTES = 1_500_000; // the database allows 2 MB per row
+
+// Goes up when trees can hold something an older version of the app would drop. The app sends its FORMAT
+// with every save, so a page left open since before an update can't erase what it doesn't know about.
+export const FORMAT = 2;
+export const formatNeeded = (tree: Pick<TreeContent, 'people'>) => (tree.people.some(p => p.look) ? 2 : 1);
 
 type Fields = Record<string, unknown>;
 const bad = (): never => { throw new Error('This tree couldn’t be read.'); };
@@ -22,13 +27,21 @@ export function readGender(typed: unknown, label: unknown = ''): { gender: Gende
   return { gender: 'nonbinary', genderLabel: own.slice(0, 40) };
 }
 
+const LOOK_PARTS: LookPart[] = ['hair', 'glasses', 'face', 'beard', 'clothes'];
+// Options aren't checked against the list: the app draws any it doesn't know automatically.
+function cleanLook(v: unknown): Look | null {
+  const chosen = LOOK_PARTS.filter(part => fields(v)[part] !== undefined).map(part => [part, text(fields(v)[part]).slice(0, 20)]);
+  return chosen.length ? Object.fromEntries(chosen) : null;
+}
+
 function cleanPerson(v: unknown): Person {
-  const p = fields(v);
+  const p = fields(v), look = p.look === undefined ? null : cleanLook(p.look);
   return {
     id: id(p.id), first: text(p.first), last: text(p.last), ...readGender(p.gender, p.genderLabel ?? ''),
     born: year(p.born), died: year(p.died),
     birthplace: text(p.birthplace), residence: text(p.residence), occupation: text(p.occupation), bio: text(p.bio),
     photos: list(p.photos).map(x => ({ id: id(fields(x).id) })),
+    ...(look && { look }),
     ...(p.order !== undefined && { order: number(p.order) }),
   };
 }

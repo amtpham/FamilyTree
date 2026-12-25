@@ -36,6 +36,7 @@ textarea { resize: vertical; }
 .btn { font: inherit; font-weight: 500; color: var(--ink); background: var(--surface); border: 1px solid var(--edge); border-radius: 10px; padding: 7px 14px; cursor: pointer; text-decoration: none; white-space: nowrap; text-align: center; }
 .btn:hover { background: var(--soft); }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn:disabled { opacity: .55; cursor: default; }
 .btn.primary:hover { background: var(--accent-dark); }
 .btn.danger { color: var(--danger); }
 .btn.quiet { border-color: transparent; background: none; padding: 5px 9px; }
@@ -157,6 +158,7 @@ hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 0; }
 .add-portrait { position: relative; border: 0; padding: 0; border-radius: 50%; background: none; font: inherit; cursor: pointer; }
 .add-portrait > span:last-child { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 50%; font-size: 14px; font-weight: 500; color: var(--accent-dark); }
 .add-portrait .avatar:not(.empty) + span { inset: auto 0 -4px; margin: auto; width: max-content; background: var(--surface); border: 1px solid var(--edge); border-radius: 12px; padding: 0 10px; font-size: 13px; }
+.edit-look { font-size: 13px; padding: 0 10px; border-style: solid; }
 .add-portrait:hover .avatar { background: var(--soft); }
 .popup dl { margin: 0; display: grid; gap: 2px; }
 .popup dl div { display: grid; grid-template-columns: 76px 1fr; }
@@ -166,6 +168,7 @@ hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 0; }
 .bio { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
 
 /* Text you can type over. The negative margin cancels the padding, so it sits exactly where plain text would. */
+.years-note { padding: 6px 12px; border-radius: 10px; background: var(--soft); }
 .editable { display: block; width: calc(100% + 12px); margin: -2px -6px; padding: 2px 6px; border: 0; border-radius: 6px; background: none; font: inherit; color: inherit; text-align: inherit; line-height: inherit; resize: none; overflow: hidden; cursor: text; }
 .editable:hover { background: var(--bg); }
 .editable:focus { outline: none; background: var(--bg); box-shadow: inset 0 -2px var(--accent); }
@@ -211,6 +214,13 @@ hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 0; }
 .character .hair { fill: var(--char-hair); }
 .character.grey .hair { fill: color-mix(in oklab, var(--char-hair) 14%, var(--char-face)); }
 .character .cloth { fill: var(--char-cloth); }
+.character .scarf { fill: color-mix(in oklab, var(--char-cloth) 72%, var(--char-line)); }
+.character :is(.beard, .stubble, .skin) { stroke: none; }
+.character .beard { fill: var(--char-hair); }
+.character.grey .beard { fill: color-mix(in oklab, var(--char-hair) 42%, var(--char-face)); }
+.character .stubble { fill: var(--char-hair); opacity: .24; }
+.character :is(.skin, .pale) { fill: var(--char-face); }
+.character .deep { fill: color-mix(in oklab, var(--char-cloth) 72%, var(--char-line)); }
 .character .face { fill: var(--char-face); }
 .character .blush { fill: var(--char-blush); stroke: none; opacity: .8; }
 .character .eyes { stroke-width: 4.6; }
@@ -243,11 +253,28 @@ hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 0; }
 .viewer-image img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .viewer .extra { display: flex; align-items: center; gap: 10px; }
 
+/* Choosing a look */
+.look { display: grid; grid-template-columns: 150px 1fr; gap: 24px; align-items: start; }
+.look-now { position: sticky; top: 0; display: grid; justify-items: center; }
+.look-now .avatar { --size: 150px; }
+.look-parts { display: grid; gap: 14px; }
+.look-options { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.look-options button { --size: 52px; padding: 0; border: 2px solid transparent; cursor: pointer; }
+.look-options button:hover { border-color: var(--edge); }
+.look-options button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px rgb(var(--glow) / .25); }
+
 /* Dialogs and messages */
 dialog { background: var(--surface); border: 0; border-radius: 20px; padding: 24px; width: min(460px, calc(100vw - 32px)); color: inherit; box-shadow: 0 12px 40px rgb(var(--shade) / .25); }
 dialog.wide { width: min(760px, calc(100vw - 32px)); }
 dialog::backdrop { background: rgb(var(--shade) / .4); }
 dialog form, .stack { display: grid; gap: 14px; }
+fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+legend { padding: 0; margin-bottom: 6px; color: var(--muted); }
+.pick { display: flex; align-items: center; gap: 12px; padding: 6px 8px; margin: 0 -8px; border-radius: 10px; cursor: pointer; }
+.pick:hover { background: var(--soft); }
+.pick input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.pick .avatar { --size: 40px; }
+.pick small { display: block; font-size: 13px; color: var(--muted); }
 .field { display: grid; gap: 4px; min-width: 0; }
 .field > span { font-size: 14px; font-weight: 500; }
 .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
@@ -276,5 +303,9 @@ dialog form, .stack { display: grid; gap: 14px; }
   .save-state { display: none; } /* problems still get their own bar */
   .toast-area { top: 124px; bottom: auto; }
   .add-someone small { display: none; }
+  .look { grid-template-columns: 1fr; gap: 14px; }
+  .look-now { z-index: 1; padding: 6px 0; background: var(--surface); }
+  .look-now .avatar { --size: 96px; }
+
   .tip { bottom: 84px; }
 }

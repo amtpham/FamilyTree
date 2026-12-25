@@ -37,6 +37,9 @@ export const displayName = (p: Person) => fullName(p) || 'Unnamed';
 const firstName = (p: Person) => p.first || 'Someone unnamed';
 export const isBlank = (p: Person) => !fullName(p) && !lifespan(p);
 
+// Nothing recorded at all, apart from perhaps a gender: only there to hold relatives together.
+export const isPlaceholder = (p: Person) => isBlank(p) && !p.photos.length && !p.bio && !p.birthplace && !p.residence && !p.occupation;
+
 // The last word is the last name; everything before it is the first.
 export function splitName(name: string) {
   const words = name.trim().split(/\s+/);
@@ -93,8 +96,26 @@ export function relativesOf(tree: FamilyData, id: string): Record<Kind, Person[]
   };
 }
 
+// Years that look like a slip, in words, or null. Only ever a note: old records are often uncertain.
+export function yearsNote(tree: FamilyData, id: string, thisYear = new Date().getFullYear()): string | null {
+  const p = person(tree, id), name = firstName(p);
+  if (p.born && p.born > thisYear) return `${p.born} hasn’t happened yet.`;
+  if (p.died && p.died > thisYear) return `${p.died} hasn’t happened yet.`;
+  if (p.born && p.died && p.died - p.born > 120) return `That would make ${name} ${p.died - p.born} years old.`;
+  const pairs = [...parentsOf(tree, id).map(o => [person(tree, o), p]), ...childrenOf(tree, id).map(o => [p, person(tree, o)])];
+  for (const [parent, child] of pairs) {
+    if (!child.born) continue;
+    const a = firstName(parent), b = firstName(child);
+    if (parent.born && child.born <= parent.born) return `${b} (${child.born}) isn’t younger than their parent ${a} (${parent.born}).`;
+    if (parent.born && child.born - parent.born < 13) return `${a} would have been ${child.born - parent.born} when ${b} was born.`;
+    if (parent.died && child.born > parent.died + 1) return `${b} was born in ${child.born}, after ${a} died in ${parent.died}.`;
+  }
+  return null;
+}
+
+const NOTHING: Omit<Person, 'id'> = { first: '', last: '', gender: '', genderLabel: '', born: null, died: null, birthplace: '', residence: '', occupation: '', bio: '', photos: [] };
 export function addPerson(tree: FamilyData, fields: PersonFields): string {
-  const p: Person = { id: newId(), first: '', last: '', gender: '', genderLabel: '', born: null, died: null, birthplace: '', residence: '', occupation: '', bio: '', photos: [] };
+  const p: Person = { id: newId(), ...structuredClone(NOTHING) };
   tree.people.push(p);
   updatePerson(tree, p.id, fields);
   return p.id;
@@ -118,6 +139,31 @@ export function removePhoto(tree: FamilyData, id: string, photoId: string) {
   const p = person(tree, id);
   p.photos = p.photos.filter(x => x.id !== photoId);
 }
+// Deletes someone. If their relatives are only connected through them, a blank card takes their place,
+// so nobody drifts apart; deleting that one removes it for good. Returns whether a blank card was left.
+export function deletePerson(tree: FamilyData, id: string): boolean {
+  const p = person(tree, id);
+  if (!isPlaceholder(p) && holdsTogether(tree, id)) {
+    const { order } = p;
+    tree.people[tree.people.indexOf(p)] = { id, ...structuredClone(NOTHING), ...(order !== undefined && { order }) };
+    return true;
+  }
+  removePerson(tree, id);
+  return false;
+}
+function holdsTogether(tree: FamilyData, id: string) {
+  const near = [...new Set(tree.links.filter(l => l.from === id || l.to === id).map(l => (l.from === id ? l.to : l.from)))];
+  if (near.length < 2) return false;
+  const without: FamilyData = { people: tree.people.filter(p => p.id !== id), links: tree.links.filter(l => l.from !== id && l.to !== id) };
+  const reached = new Set([near[0]]);
+  for (const at of reached) for (const l of without.links) {
+    if (l.from === at) reached.add(l.to);
+    if (l.to === at) reached.add(l.from);
+  }
+  const kids = childrenOf(tree, id);
+  return near.some(n => !reached.has(n)) || kids.some(k => kids.some(o => o !== k && !siblingsOf(without, k).includes(o)));
+}
+
 // Index 0 makes it the main picture.
 export function movePhoto(tree: FamilyData, id: string, photoId: string, index: number) {
   const { photos } = person(tree, id);
@@ -125,14 +171,48 @@ export function movePhoto(tree: FamilyData, id: string, photoId: string, index: 
   if (from >= 0) photos.splice(index, 0, ...photos.splice(from, 1));
 }
 
-function addParentLink(tree: FamilyData, parentId: string, childId: string) {
+export const MAX_PARTNERS = 1; // including anyone they share a child with. Trees from before this limit may hold more.
+function partnerProblem(tree: FamilyData, a: string, b: string): string | null {
+  if (partnersOf(tree, a).includes(b)) return null;
+  const full = [a, b].find(id => partnersOf(tree, id).length >= MAX_PARTNERS);
+  return full ? `${firstName(person(tree, full))} already has a partner, ${firstName(person(tree, partnersOf(tree, full)[0]))}.` : null;
+}
+
+// Why someone can't be a child's parent, or null if they can.
+function parentProblem(tree: FamilyData, parentId: string, childId: string): string | null {
   const parent = person(tree, parentId), child = person(tree, childId);
   const parents = parentsOf(tree, childId);
-  if (parentId === childId) throw new Error('Someone can’t be their own parent.');
-  if (parents.includes(parentId)) throw new Error(`${firstName(parent)} is already ${firstName(child)}’s parent.`);
-  if (parents.length >= 2) throw new Error(`${firstName(child)} already has two parents. Remove one first.`);
-  if (isAncestor(tree, childId, parentId)) throw new Error(`${firstName(parent)} is a descendant of ${firstName(child)}, so can’t also be a parent.`);
-  if (spousesOf(tree, childId).includes(parentId)) throw new Error(`${firstName(parent)} is ${firstName(child)}’s spouse, so can’t also be a parent.`);
+  if (parentId === childId) return 'Someone can’t be their own parent.';
+  if (parents.includes(parentId)) return `${firstName(parent)} is already ${firstName(child)}’s parent.`;
+  if (parents.length >= 2) return `${firstName(child)} already has two parents. Remove one first.`;
+  if (isAncestor(tree, childId, parentId)) return `${firstName(parent)} is a descendant of ${firstName(child)}, so can’t also be a parent.`;
+  if (spousesOf(tree, childId).includes(parentId)) return `${firstName(parent)} is ${firstName(child)}’s spouse, so can’t also be a parent.`;
+  return parents.length ? partnerProblem(tree, parents[0], parentId) : null;
+}
+
+// Links a parent and child. A real parent takes over a blank one, along with that card's other ties.
+function linkParent(tree: FamilyData, parentId: string, childId: string) {
+  const blank = parentsOf(tree, childId).find(p => isPlaceholder(person(tree, p)));
+  if (blank && blank !== parentId && !isPlaceholder(person(tree, parentId)) && !parentsOf(tree, childId).includes(parentId)) {
+    const trial = structuredClone(tree);
+    try { takeOver(trial, blank, parentId); } catch { return addParentLink(tree, parentId, childId); }
+    return takeOver(tree, blank, parentId);
+  }
+  addParentLink(tree, parentId, childId);
+}
+function takeOver(tree: FamilyData, blankId: string, id: string) {
+  const ties = tree.links.filter(l => l.from === blankId || l.to === blankId);
+  removePerson(tree, blankId);
+  // Children come last, so that partners are in place first.
+  for (const l of [...ties].sort((a, b) => Number(a.type === 'parent') - Number(b.type === 'parent'))) {
+    const from = l.from === blankId ? id : l.from, to = l.to === blankId ? id : l.to;
+    if (l.type === 'spouse') { if (!spousesOf(tree, from).includes(to)) addSpouseLink(tree, from, to); }
+    else if (!parentsOf(tree, to).includes(from)) addParentLink(tree, from, to);
+  }
+}
+function addParentLink(tree: FamilyData, parentId: string, childId: string) {
+  const problem = parentProblem(tree, parentId, childId);
+  if (problem) throw new Error(problem);
   tree.links.push({ type: 'parent', from: parentId, to: childId });
 }
 
@@ -141,6 +221,8 @@ function addSpouseLink(tree: FamilyData, a: string, b: string) {
   if (a === b) throw new Error('Someone can’t be their own spouse.');
   if (spousesOf(tree, a).includes(b)) throw new Error(`${firstName(pa)} and ${firstName(pb)} are already spouses.`);
   if (isAncestor(tree, a, b) || isAncestor(tree, b, a)) throw new Error(`${firstName(pa)} and ${firstName(pb)} are in a direct parent–child line, so can’t be spouses.`);
+  const problem = partnerProblem(tree, a, b);
+  if (problem) throw new Error(problem);
   tree.links.push({ type: 'spouse', from: a, to: b });
 }
 
@@ -154,11 +236,11 @@ export function addRelationship(tree: FamilyData, { personId, role, relativeId, 
   if (gender && ['female', 'male'].includes(rel.gender) && rel.gender !== gender) {
     throw new Error(`${firstName(rel)} is recorded as ${rel.gender}. Choose a different relationship, or edit ${firstName(rel)} first.`);
   }
-  if (kind === 'parent') addParentLink(tree, relativeId, personId);
+  if (kind === 'parent') linkParent(tree, relativeId, personId);
   if (kind === 'spouse') addSpouseLink(tree, personId, relativeId);
   if (kind === 'child') {
-    addParentLink(tree, personId, relativeId);
-    if (otherParentId && !parentsOf(tree, relativeId).includes(otherParentId)) addParentLink(tree, otherParentId, relativeId);
+    linkParent(tree, personId, relativeId);
+    if (otherParentId && !parentsOf(tree, relativeId).includes(otherParentId)) linkParent(tree, otherParentId, relativeId);
   }
   if (kind === 'sibling') {
     // Siblings are joined through a shared parent: mine, or theirs, or a blank one if neither is known.
@@ -166,7 +248,7 @@ export function addRelationship(tree: FamilyData, { personId, role, relativeId, 
     if (parents.length) {
       const missing = parents.filter(p => !parentsOf(tree, relativeId).includes(p));
       if (!missing.length) throw new Error(`${firstName(rel)} is already ${firstName(me)}’s sibling.`);
-      missing.forEach(p => addParentLink(tree, p, relativeId));
+      missing.forEach(p => linkParent(tree, p, relativeId));
     } else {
       const theirs = parentsOf(tree, relativeId);
       if (!theirs.length) {
@@ -185,11 +267,25 @@ export function addRelative(tree: FamilyData, personId: string, role: Role, { re
   // Brothers and sisters who share the only known parent almost always share the missing one too.
   const [parent, second] = parentsOf(tree, personId);
   const siblings = parent && !second ? childrenOf(tree, parent).filter(c => c !== personId && parentsOf(tree, c).length === 1) : [];
-  const id = relativeId ?? addPerson(tree, {});
+  // If that parent has a partner, only the partner can be the missing one.
+  const partners = parent && !second ? partnersOf(tree, parent) : [];
+  const existing = relativeId ?? (role === 'parent' && partners.length === 1 ? partners[0] : undefined);
+  const id = existing ?? addPerson(tree, {});
   addRelationship(tree, { personId, role, relativeId: id, otherParentId });
-  const kids = role === 'parent' && !relativeId ? siblings : [];
+  const kids = role === 'parent' && !existing ? siblings : [];
   kids.forEach(c => addParentLink(tree, id, c));
-  return { id, parentOf: [personId, ...kids].map(c => firstName(person(tree, c))) };
+  return { id, isNew: !existing, parentOf: [personId, ...kids].map(c => firstName(person(tree, c))) };
+}
+
+// After two people become partners: each one's children who have no second parent, so could be the other's too.
+export function childrenToShare(tree: FamilyData, a: string, b: string) {
+  return [[a, b], [b, a]].map(([parentId, newParentId]) => ({
+    parentId, newParentId,
+    children: relativesOf(tree, parentId).child.filter(c => parentsOf(tree, c.id).length === 1 && !parentProblem(tree, newParentId, c.id)),
+  })).filter(group => group.children.length);
+}
+export function linkChildren(tree: FamilyData, parentId: string, childIds: string[]) {
+  childIds.forEach(id => addParentLink(tree, parentId, id));
 }
 
 // Moves someone who's already in the tree. As a child or sibling they join that family and leave

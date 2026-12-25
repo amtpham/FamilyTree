@@ -98,3 +98,17 @@ test('any gender can be saved: custom ones keep their word and count as nonbinar
     [['nonbinary', 'Agender'], ['nonbinary', 'Two-spirit'], ['nonbinary', 'Nonbinary'], ['female', ''], ['male', ''], ['', '']]);
   assert.equal(saved[2].order, 2);
 });
+
+test('a chosen look is saved, and a page from before the update can’t erase it', async () => {
+  const code = await create();
+  const looks = tree.people.map((p, i) => (i ? p : { ...p, look: { hair: 'wavy', beard: 'none', other: 'dropped' } }));
+  const put = (version: number, people: unknown, format?: number) => call('PUT', '/tree', code, { version, format, tree: { ...tree, people } });
+  assert.equal((await put(1, tree.people)).status, 200, 'an older page keeps working while there’s nothing to lose');
+  assert.equal((await put(2, looks, 2)).status, 200);
+  const old = await put(3, tree.people);
+  assert.equal(old.status, 426);
+  assert.match(old.body.error, /refresh/);
+  assert.deepEqual((await call('GET', '/tree', code)).body.people[0].look, { hair: 'wavy', beard: 'none' });
+  assert.equal((await put(3, tree.people, 2)).status, 200, 'an up-to-date page can reset it');
+  assert.ok(!('look' in (await call('GET', '/tree', code)).body.people[0]));
+});

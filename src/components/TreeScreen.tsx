@@ -112,8 +112,9 @@ export default function TreeScreen({ tree, selected, finds, onSelect, canEdit }:
   // Adds a blank person in a spot next to `id`, and opens them.
   function place(id: string, spot: Spot, otherParentId?: string) {
     try {
-      let added = { id: '', parentOf: [] as string[] };
+      let added = { id: '', isNew: true, parentOf: [] as string[] };
       ui.changeWithUndo(t => { added = addRelative(t, id, spot, { otherParentId }); }, () => (
+        !added.isNew ? `${displayName(findPerson(tree, added.id)!)} is now ${added.parentOf[0]}’s parent` :
         spot === 'parent' && added.parentOf.length > 1 ? `Parent added for ${added.parentOf.join(' and ')}` : `${SPOT_LABEL[spot]} added`));
       onSelect(added.id);
     } catch (err) { ui.notify(errorText(err)); }

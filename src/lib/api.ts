@@ -1,5 +1,6 @@
 // Calls to the Worker in worker/index.ts.
 import type { SavedTree, TreeContent } from '../types';
+import { FORMAT } from './treeData';
 
 // `status` is 0 when the server couldn't be reached.
 export class ApiError extends Error {
@@ -27,7 +28,7 @@ const call = <T>(method: string, path: string, code?: string, body?: unknown) =>
 
 export const createTree = (code: string, tree: TreeContent) => call<{ version: number }>('POST', '/trees', undefined, { code, tree });
 export const loadTree = (code: string) => call<SavedTree>('GET', '/tree', code);
-export const saveTree = (code: string, version: number, tree: TreeContent) => call<{ version: number }>('PUT', '/tree', code, { version, tree });
+export const saveTree = (code: string, version: number, tree: TreeContent) => call<{ version: number }>('PUT', '/tree', code, { version, tree, format: FORMAT });
 export const changeCode = (code: string, next: string) => call('POST', '/code', code, { code: next });
 export const setSharing = (code: string, on: boolean) => call<{ shareToken: string | null }>(on ? 'POST' : 'DELETE', '/share', code);
 export const viewTree = (token: string) => call<SavedTree>('GET', `/view/${encodeURIComponent(token)}`);

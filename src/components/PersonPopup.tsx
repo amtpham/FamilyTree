@@ -1,7 +1,7 @@
 import { type CSSProperties, type FocusEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { clamp, POPUP_GAP, POPUP_WIDTH, type Size } from '../lib/camera';
 import {
-  displayName, fullName, isBlank, relativesOf, removePerson, removeRelationship, ROLE_NAMES, roleName, ROLES, splitName, updatePerson,
+  deletePerson, displayName, fullName, isBlank, relativesOf, removeRelationship, ROLE_NAMES, roleName, ROLES, splitName, updatePerson, yearsNote,
 } from '../lib/family';
 import { readGender } from '../lib/treeData';
 import type { Gender, Kind, Person, PersonFields, Tree } from '../types';
@@ -70,6 +70,7 @@ export default function PersonPopup({ tree, person: p, beside, area, onClose, ca
       ? <Editable label={label} value={value} placeholder={placeholder} onSave={onSave} {...extra} />
       : value && <span className={extra.className}>{value}</span>;
 
+  const note = canEdit ? yearsNote(tree, p.id) : null;
   const isLoose = tree.people.length > 1 && !tree.links.some(l => l.from === p.id || l.to === p.id);
 
   return (
@@ -87,6 +88,7 @@ export default function PersonPopup({ tree, person: p, beside, area, onClose, ca
           : p.photos.length ? (
             <button className="portrait" onClick={() => setViewing(true)} aria-label="View main picture"><Avatar person={p} /></button>
           ) : <Avatar person={p} />}
+        {canEdit && !p.photos.length && p.first && <button className="chip edit-look" onClick={() => ui.openDialog({ type: 'look', personId: p.id })}>Edit look</button>}
         <h2>{canEdit
           ? <Editable label="Name" value={fullName(p)} placeholder="Type a name" autoFocus={startsBlank} onSave={v => save(splitName(v))} />
           : displayName(p)}</h2>
@@ -117,6 +119,8 @@ export default function PersonPopup({ tree, person: p, beside, area, onClose, ca
         </dl>
       )}
 
+      {note && <p className="hint years-note">{note} Worth a check?</p>}
+
       {shows('bio') && (
         <div className="bio" {...holding('bio')}>
           {text('Bio', p.bio, 'What should the family remember about them?', v => save({ bio: v }), { multiline: true, autoFocus: !filled.bio })}
@@ -139,7 +143,7 @@ export default function PersonPopup({ tree, person: p, beside, area, onClose, ca
               <button className="link" onClick={() => ui.openDialog({ type: 'connect', personId: p.id })}>choose who they’re related to</button>.
             </p>
           )}
-          <MoreOptions tree={tree} person={p} />
+          <MoreOptions tree={tree} person={p} onDeleted={onClose} />
         </>
       )}
     </section>
@@ -165,8 +169,14 @@ const REMOVABLE = ['parent', 'spouse', 'child'] as const; // siblings come from 
 
 const GENDERS: [Gender, string][] = [['female', 'Female'], ['male', 'Male']];
 
-function MoreOptions({ tree, person: p }: { tree: Tree; person: Person }) {
+function MoreOptions({ tree, person: p, onDeleted }: { tree: Tree; person: Person; onDeleted: () => void }) {
   const ui = useUi();
+  function remove() {
+    let left = false;
+    ui.changeWithUndo(t => { left = deletePerson(t, p.id); },
+      () => (left ? `${displayName(p)} deleted. A blank card keeps their relatives connected.` : `${displayName(p)} deleted`));
+    onDeleted();
+  }
   const setGender = (typed: string) => ui.edit(t => updatePerson(t, p.id, readGender(typed)));
   const all = relativesOf(tree, p.id);
   const relatives = REMOVABLE.flatMap(kind => all[kind].map(relative => ({ kind, relative })));
@@ -196,7 +206,7 @@ function MoreOptions({ tree, person: p }: { tree: Tree; person: Person }) {
           <Editable className="own-gender" label="Another gender" placeholder="Your own" value={p.genderLabel} onSave={setGender} />
         </dd></div>
       </dl>
-      <button className="delete" onClick={() => ui.changeWithUndo(t => removePerson(t, p.id), () => `${displayName(p)} deleted`)}>Delete {p.first || 'this person'}</button>
+      <button className="delete" onClick={remove}>Delete {p.first || 'this person'}</button>
     </details>
   );
 }

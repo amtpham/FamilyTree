@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { childrenToShare } from './lib/family';
 import { moveOldPhotos, PhotoAccess } from './lib/photos';
 import { openFirst, openRemembered, type State, updateTree, useSharedTree, useStore } from './lib/store';
 import type { Tree } from './types';
 import { type DialogState, errorText, type Ui, UiContext } from './ui';
+import ChildrenDialog from './components/ChildrenDialog';
 import CodeDialog from './components/CodeDialog';
 import ConnectForm from './components/ConnectForm';
 import Header from './components/Header';
+import LookDialog from './components/LookDialog';
 import ModeToggle from './components/ModeToggle';
 import Search from './components/Search';
 import SaveProblem from './components/SaveProblem';
@@ -70,8 +73,16 @@ function Editor({ store, tree }: { store: State; tree: Tree }) {
       try { updateTree(change); setToast(null); } // an older Undo would throw this edit away too
       catch (err) { setToast({ message: errorText(err) }); }
     },
-    changeWithUndo(change, message) {
-      const undo = updateTree(change);
+    changeWithUndo(change, message, earlierUndo) {
+      let couple: [string, string] | undefined;
+      const undoThis = updateTree(t => {
+        const before = t.links.slice();
+        change(t);
+        const added = t.links.find(l => l.type === 'spouse' && !before.includes(l));
+        if (added && childrenToShare(t, added.from, added.to).length) couple = [added.from, added.to];
+      });
+      const undo = earlierUndo ?? undoThis;
+      if (couple) setDialog({ type: 'children', couple, undo });
       setToast({
         message: message(),
         undo: () => {
@@ -83,7 +94,7 @@ function Editor({ store, tree }: { store: State; tree: Tree }) {
   };
   const personId = dialog && 'personId' in dialog ? dialog.personId : undefined;
   const person = tree.people.find(p => p.id === personId);
-  const close = () => setDialog(null);
+  const close = () => setDialog(d => (d === dialog ? null : d)); // unless it has already led to another one
 
   return (
     <PhotoAccess value={access}><UiContext value={ui}>
@@ -91,6 +102,8 @@ function Editor({ store, tree }: { store: State; tree: Tree }) {
       <SaveProblem store={store} />
       <TreeScreen tree={tree} selected={selected} finds={finds} onSelect={setSelected} canEdit />
       {dialog?.type === 'connect' && person && <ConnectForm tree={tree} me={person} onClose={close} />}
+      {dialog?.type === 'look' && person && <LookDialog person={person} onClose={close} />}
+      {dialog?.type === 'children' && <ChildrenDialog tree={tree} couple={dialog.couple} undo={dialog.undo} onClose={close} />}
       {dialog?.type === 'share' && <ShareDialog tree={tree} onClose={close} />}
       {dialog?.type === 'code' && store.code && <CodeDialog code={store.code} onClose={close} />}
       <div className="toast-area" role="status">
