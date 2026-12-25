@@ -58,7 +58,7 @@ function useSelection() {
 function useStartView(tree: Tree | undefined, token: string, asks: boolean, onChange: () => void) {
   const [viewer, setViewer] = useState(() => readViewer(token));
   const [asking, setAsking] = useState(asks && viewer === undefined);
-  const people = tree?.people.filter(p => !isBlank(p) && !p.died) ?? []; // anyone who could be looking
+  const people = tree?.people.filter(p => !isBlank(p)) ?? [];
   const me = tree?.people.find(p => p.id === viewer); // they may have been removed since
   function choose(id: string | null) {
     saveViewer(token, id);

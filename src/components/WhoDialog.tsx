@@ -20,7 +20,7 @@ export default function WhoDialog({ tree, people, editing, onChoose, onClose }: 
     <Dialog title={editing ? 'See the tree as…' : 'Which one is you?'} onClose={onClose}>
       <p className="hint">{editing
         ? 'Arranges the tree around someone, the way they’d see it from a shared link. Nothing in the tree changes.'
-        : 'The tree will be arranged around you, with your closest relatives nearby. This is only remembered on this device.'}</p>
+        : 'The tree will be arranged around you, or anyone else you’d like to see it as. This is only remembered on this device.'}</p>
       <form className="who" onSubmit={e => { e.preventDefault(); if (query.trim() && matches[0]) onChoose(matches[0].id); }}>
         <input type="search" placeholder={editing ? 'Find a name' : 'Find your name'} aria-label={editing ? 'Find a name' : 'Find your name'} autoComplete="off" value={query} onChange={e => setQuery(e.target.value)} />
         <ul>

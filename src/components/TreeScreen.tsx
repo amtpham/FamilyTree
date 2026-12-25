@@ -303,7 +303,7 @@ export default function TreeScreen({ tree, selected, finds, onSelect, canEdit, v
                   onFocus={e => { if (e.target.matches(':focus-visible')) setCamera(c => c && bring(c, p.id, false)); }}>
                   <Avatar person={p} />
                   <span className="card-text"><strong>{fullName(p, tree)}</strong><small className="nickname">{nicknamesOf(p)}</small><small>{lifespan(p)}</small></span>
-                  {p.id === viewer && <span className="you">You</span>}
+                  {p.id === viewer && <span className="you">{p.died ? 'Start' : 'You'}</span>}
                 </button>
               </div>
             );
