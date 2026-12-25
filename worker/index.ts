@@ -1,12 +1,12 @@
 // The API. Page files are served by Cloudflare; only /api/* reaches this code.
 // Editing needs the tree's code, sent as "Authorization: Bearer <code>". View tokens only ever read.
-import { readCode } from '../src/lib/code';
+import { newViewCode, readCode } from '../src/lib/code';
 import { cleanTree, FORMAT, formatNeeded, MAX_BYTES } from '../src/lib/treeData';
 import type { SavedTree } from '../src/types';
 import { addPhoto, deleteUnused, getPhoto, listPhotos, markUnused } from './photos';
 import { type Env, Problem, reply } from './shared';
 
-interface Row { id: string; view_token: string | null; name: string; data: string; version: number }
+interface Row { id: string; view_token: string | null; short_view: string | null; name: string; data: string; version: number }
 
 const hex = (bytes: Uint8Array) => [...bytes].map(b => b.toString(16).padStart(2, '0')).join('');
 // A plain hash is enough because codes are long and random, unlike passwords.
@@ -33,11 +33,11 @@ function codeHash(code: unknown) {
   return hash(read);
 }
 
-const saved = (row: Row): SavedTree => ({ name: row.name, ...JSON.parse(row.data), shareToken: row.view_token, version: row.version });
+const saved = (row: Row): SavedTree => ({ name: row.name, ...JSON.parse(row.data), shareToken: row.short_view ?? row.view_token, version: row.version });
 
 async function treeFor(request: Request, env: Env): Promise<Row> {
   const code = readCode(request.headers.get('Authorization')?.replace(/^Bearer /, '') ?? '');
-  const row = code && await env.DB.prepare('SELECT id, view_token, name, data, version FROM trees WHERE edit_code_hash = ?')
+  const row = code && await env.DB.prepare('SELECT id, view_token, short_view, name, data, version FROM trees WHERE edit_code_hash = ?')
     .bind(await hash(code)).first<Row>();
   if (!row) throw new Problem(404, 'No tree uses that code. Check it and try again.');
   return row;
@@ -60,14 +60,14 @@ async function route(request: Request, env: Env): Promise<Response> {
     return reply({ version: 1 }, 201);
   }
 
-  const view = pathname.match(/^\/api\/view\/([0-9a-f]+)(?:\/photos\/([a-z0-9]+))?$/);
+  const view = pathname.match(/^\/api\/view\/([0-9a-z]+)(?:\/photos\/([a-z0-9]+))?$/);
   if (view?.[2] && request.method === 'GET') {
-    const row = await env.DB.prepare('SELECT id FROM trees WHERE view_token = ?').bind(view[1]).first<{ id: string }>();
+    const row = await env.DB.prepare('SELECT id FROM trees WHERE view_token = ?1 OR short_view = ?1').bind(view[1]).first<{ id: string }>();
     if (!row) throw new Problem(404, 'This link isn’t available.');
     return getPhoto(request, env, row.id, view[2]);
   }
   if (view && request.method === 'GET') {
-    const row = await env.DB.prepare('SELECT id, view_token, name, data, version FROM trees WHERE view_token = ?').bind(view[1]).first<Row>();
+    const row = await env.DB.prepare('SELECT id, view_token, short_view, name, data, version FROM trees WHERE view_token = ?1 OR short_view = ?1').bind(view[1]).first<Row>();
     if (!row) throw new Problem(404, 'This link isn’t available.');
     return reply(saved(row));
   }
@@ -104,13 +104,13 @@ async function route(request: Request, env: Env): Promise<Response> {
 
   if (action === 'POST /api/share') {
     const row = await treeFor(request, env);
-    const token = row.view_token ?? hex(crypto.getRandomValues(new Uint8Array(16)));
-    await env.DB.prepare('UPDATE trees SET view_token = ? WHERE id = ?').bind(token, row.id).run();
+    const token = row.short_view ?? newViewCode();
+    if (!row.short_view) await env.DB.prepare('UPDATE trees SET short_view = ? WHERE id = ?').bind(token, row.id).run();
     return reply({ shareToken: token });
   }
   if (action === 'DELETE /api/share') {
     const { id } = await treeFor(request, env);
-    await env.DB.prepare('UPDATE trees SET view_token = NULL WHERE id = ?').bind(id).run();
+    await env.DB.prepare('UPDATE trees SET view_token = NULL, short_view = NULL WHERE id = ?').bind(id).run();
     return reply({ shareToken: null });
   }
 

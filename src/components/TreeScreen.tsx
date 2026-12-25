@@ -1,7 +1,7 @@
 import { type CSSProperties, type MouseEvent, type PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { type Camera, clamp, COMFORTABLE, fit, frame, roomBeside, type Size, zoomAt } from '../lib/camera';
 import { addPerson, addRelative, arrangeSiblings, displayName, findPerson, fullName, isBlank, lifespan, movePerson, nicknameOf, parentsOf, partnersOf, siblingsOf } from '../lib/family';
-import { type Layout, layoutTree } from '../lib/layout';
+import { type Layout, layoutTree, shapeOf } from '../lib/layout';
 import { familyBox, focusBox, handleScale, handlesFor, SPOT_LABEL, type Spot, type Target, targetAt } from '../lib/placement';
 import type { Tree } from '../types';
 import { errorText, useUi } from '../ui';
@@ -35,7 +35,8 @@ export default function TreeScreen({ tree, selected, finds, onSelect, canEdit, v
   const [carry, setCarry] = useState<Carry | null>(null);
   const [tip, setTip] = useState(() => !rememberTip());
   const [glide, setGlide] = useState(0); // counts glides; 0 means nothing is gliding
-  const layout = useMemo(() => layoutTree(tree), [tree]);
+  const shape = useMemo(() => shapeOf(tree), [tree]);
+  const layout = useMemo(() => layoutTree(tree), [shape]);
   const { pos, generation, W, H, bounds, paths, looseAt } = layout;
   const isEmpty = tree.people.length === 0;
   const only = tree.people.length === 1 ? tree.people[0].id : null;

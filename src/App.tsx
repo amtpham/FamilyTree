@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { readViewCode } from './lib/code';
 import { childrenToShare, isBlank, shortName } from './lib/family';
 import { readViewer, saveViewer } from './lib/viewer';
 import { moveOldPhotos, PhotoAccess } from './lib/photos';
@@ -18,13 +19,15 @@ import { Notice, OpenLink, Start } from './components/Start';
 import TreeScreen from './components/TreeScreen';
 import WhoDialog from './components/WhoDialog';
 
-// Routes: #/ (your tree, or the start screen), #/edit/<code>, #/view/<share token>
+// Routes: #/ (your tree, or the start screen), #/edit/<code>, #<share code>, or #/view/<share token> in older links
 function useRoute() {
   const hash = useSyncExternalStore(
     fn => { window.addEventListener('hashchange', fn); return () => window.removeEventListener('hashchange', fn); },
     () => window.location.hash,
   );
-  return hash.replace(/^#\/?/, '').split('/');
+  const parts = hash.replace(/^#\/?/, '').split('/');
+  const viewCode = parts.length === 1 && readViewCode(parts[0]);
+  return viewCode ? ['view', viewCode] : parts;
 }
 
 export default function App() {

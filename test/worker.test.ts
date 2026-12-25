@@ -1,7 +1,7 @@
 // Runs the real Worker code against a temporary local D1 database.
 import assert from 'node:assert/strict';
 import { afterAll, beforeAll, test } from 'vitest';
-import { newCode, readCode } from '../src/lib/code';
+import { newCode, readCode, readViewCode } from '../src/lib/code';
 import { sampleTree } from './sampleFamily';
 import { cleanTree } from '../src/lib/treeData';
 import { type Env, startWorker, worker } from './workerEnv';
@@ -74,6 +74,20 @@ test('share links are read-only and can be turned off', async () => {
   assert.equal((await call('PUT', `/view/${shareToken}`, null, { version: 1, tree })).status, 404);
   await call('DELETE', '/share', code);
   assert.equal((await call('GET', `/view/${shareToken}`)).status, 404);
+});
+
+test('share links are short, and links from before that keep working', async () => {
+  const code = await create(), old = 'ab12'.repeat(8);
+  const [{ id }] = (await env.DB.prepare('SELECT id FROM trees ORDER BY rowid DESC LIMIT 1').all<{ id: string }>()).results;
+  await env.DB.prepare('UPDATE trees SET view_token = ? WHERE id = ?').bind(old, id).run();
+  assert.equal((await call('GET', '/tree', code)).body.shareToken, old);
+  const { shareToken } = (await call('POST', '/share', code)).body;
+  assert.equal(readViewCode(shareToken), shareToken);
+  assert.equal(shareToken.length, 10);
+  for (const link of [old, shareToken]) assert.equal((await call('GET', `/view/${link}`)).body.name, tree.name);
+  await call('DELETE', '/share', code);
+  for (const link of [old, shareToken]) assert.equal((await call('GET', `/view/${link}`)).status, 404);
+  assert.deepEqual([readViewCode('K7QM4XRT9W'), readViewCode('edit'), readViewCode('k7qm4xrt0w'), readViewCode('k7qm4xrt1w')], ['k7qm4xrt9w', null, null, 'k7qm4xrtlw']);
 });
 
 test('a new code replaces the old one', async () => {

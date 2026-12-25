@@ -3,9 +3,12 @@
 // 1. Give everyone a generation: children below parents, couples side by side.
 // 2. Group couples into blocks that move together.
 // 3. Sweep up and down, pulling blocks toward their parents/children without overlap.
+// 4. If lines still cross, try keeping whole branches together, with in-laws' branches beside the couple that joins them.
+// 5. Give every family room of its own, so its lines stay clear of the neighbours'.
 
 import type { FamilyData } from '../types';
 import { childrenOf, parentsOf } from './family';
+import { type Rule, space } from './space';
 
 export interface Point { x: number; y: number } // x is the card's centre, y its top
 // `id` stays the same as the line moves, so it can be animated.
@@ -24,7 +27,9 @@ interface Union { parents: string[]; kids: string[]; row: number; lane: number }
 
 // GAP matches COUPLE_GAP so that children line up under their parents instead of a few pixels off.
 // Trees run out of width long before height, so cards are upright: portrait on top, name below.
-const W = 136, H = 136, GAP = 28, COUPLE_GAP = 28, LANE = 14, CORNER = 12;
+const W = 136, H = 136, GAP = 28, COUPLE_GAP = 28, LANE = 22, CORNER = 12;
+const FAMILY_GAP = 64; // wider than GAP, to show where one set of brothers and sisters ends
+const LINE_ROOM = 40; // between one family's lines and the next's
 const LINE_GAP = 8; // room for a line passing between cards, besides the usual GAP on each side
 const FACE = 44; // the middle of the portrait, where lines leave a card. A blank circle has the same middle.
 const ROW_GAP = 68, BUS = 30; // space between generations, and how far down it lines run sideways
@@ -35,6 +40,9 @@ function elbow(x1: number, y1: number, bus: number, x2: number, y2: number) {
   const r = Math.min(CORNER, Math.abs(x2 - x1) / 2, bus - y1, y2 - bus), side = Math.sign(x2 - x1);
   return `M${x1} ${y1}V${bus - r}Q${x1} ${bus} ${x1 + side * r} ${bus}H${x2 - side * r}Q${x2} ${bus} ${x2} ${bus + r}V${y2}`;
 }
+
+// Everything the layout depends on. Names, photos and the rest can change without moving anyone.
+export const shapeOf = (tree: FamilyData) => JSON.stringify([tree.people.map(p => [p.id, p.born, p.order]), tree.links]);
 
 export function layoutTree(tree: FamilyData): Layout {
   const pos: Record<string, Point> = {}, paths: Path[] = [], generation: Record<string, number> = {};
@@ -187,22 +195,32 @@ export function layoutTree(tree: FamilyData): Layout {
     };
     const spread = (a: number[]) => { const m = avg(a); return a.reduce((s, n) => s + (n - m) ** 2, 0); };
 
-    // Closest non-overlapping positions to the desired ones (isotonic regression).
-    function settle(row: Block[], want: number[]) {
+    const unionKey = (id: string) => [...up[id]].sort().join('|');
+    // How far apart the centres of two neighbouring blocks must be. Brothers and sisters, half or whole,
+    // count as family, and so do the two sets of parents of a couple.
+    const related = (a: Block, b: Block) => a.order.some(m => b.order.some(n => up[m].some(p => up[n].includes(p))
+      || (down[m] ?? []).some(k => (down[n] ?? []).some(o => partners[k].includes(o)))));
+    const apart = (a: Block, b: Block) => (a.width + b.width) / 2 + (isGap(a.order[0]) || isGap(b.order[0]) || related(a, b) ? GAP : FAMILY_GAP);
+
+    // Closest non-overlapping positions to the desired ones (isotonic regression). Those with more `weight` give way less.
+    function settle(row: Block[], want: number[], weight = (_: Block) => 1) {
       let run = 0;
-      const shift = row.map((b, i) => (run += i ? (row[i - 1].width + b.width) / 2 + GAP : 0));
+      const shift = row.map((b, i) => (run += i ? apart(row[i - 1], b) : 0));
       const pools: { sum: number; n: number }[] = [];
-      row.forEach((_, i) => {
-        pools.push({ sum: want[i] - shift[i], n: 1 });
+      const members: number[] = [];
+      row.forEach((b, i) => {
+        pools.push({ sum: (want[i] - shift[i]) * weight(b), n: weight(b) });
+        members.push(1);
         while (pools.length > 1) {
           const q = pools[pools.length - 1], p = pools[pools.length - 2];
           if (p.sum / p.n <= q.sum / q.n) break;
           p.sum += q.sum; p.n += q.n; pools.pop();
+          members[members.length - 2] += members.pop()!;
         }
       });
       let i = 0;
-      for (const p of pools) {
-        for (let k = 0; k < p.n; k++, i++) { row[i].x = p.sum / p.n + shift[i]; apply(row[i]); }
+      for (const [pool, p] of pools.entries()) {
+        for (let k = 0; k < members[pool]; k++, i++) { row[i].x = p.sum / p.n + shift[i]; apply(row[i]); }
       }
     }
 
@@ -241,6 +259,108 @@ export function layoutTree(tree: FamilyData): Layout {
       }
     }
 
+    const blockOf: Record<string, Block> = {};
+    for (const b of rows.flat()) for (const m of b.order) blockOf[m] = b;
+    const blocksOf = (list: string[]) => [...new Set(list.map(m => blockOf[m]))];
+
+    // How many lines cross with the rows in this order.
+    function crossings(order: Block[][]) {
+      let count = 0;
+      const place: Record<string, number> = {};
+      for (const row of order) row.flatMap(b => b.order).forEach((m, i) => { place[m] = i; });
+      for (const row of order) {
+        const lines = row.flatMap(b => b.order).filter(m => up[m].length).map(m => avg(up[m].map(p => place[p])));
+        for (let i = 1; i < lines.length; i++) for (let j = 0; j < i; j++) if (lines[j] > lines[i]) count++;
+      }
+      return count;
+    }
+    // Rows made by walking the tree from one block: each branch is finished before the next is started.
+    // Children go by age, except that those who lead to another family come last, next to it.
+    function walk(start: Block) {
+      const order = rows.map((): Block[] => []), seen = new Set<Block>();
+      const above = (b: Block) => blocksOf(b.order.flatMap(m => up[m])).filter(p => !seen.has(p));
+      const leads = (b: Block, via: Block): boolean =>
+        above(b).some(p => p !== via) || blocksOf(b.order.flatMap(m => down[m])).some(k => !seen.has(k) && leads(k, b));
+      const age = (b: Block, parent: Block) => Math.min(...b.order.filter(m => up[m].some(p => parent.order.includes(p))).map(m => rank[m]));
+      const visit = (b: Block) => {
+        if (seen.has(b)) return;
+        seen.add(b);
+        const others = above(b);
+        if (others.length > 1) visit(others[0]);
+        order[gen[b.order[0]] - base].push(b);
+        // A partner's children from elsewhere stay on that partner's side.
+        const side = (k: Block) => avg(k.order.flatMap(m => up[m].filter(p => b.order.includes(p)).map(p => b.order.indexOf(p))));
+        const kids = blocksOf(b.order.flatMap(m => down[m])).map(k => ({ k, side: side(k), leads: leads(k, b), age: age(k, b) }));
+        kids.sort((p, q) => p.side - q.side || Number(p.leads) - Number(q.leads) || p.age - q.age).forEach(({ k }) => visit(k));
+        others.forEach(visit);
+      };
+      visit(start);
+      return order;
+    }
+    let best = crossings(rows);
+    if (best) {
+      const tops = rows.flat().filter(b => !b.order.some(m => up[m].length)).sort((a, b) => a.x - b.x).slice(0, 24);
+      for (const order of tops.map(walk)) {
+        // Put each partner on their own family's side.
+        const place: Record<string, number> = {};
+        const flips: Block[] = [];
+        for (const row of order) {
+          for (const b of row) {
+            const from = b.order.filter(m => up[m].length).map(m => avg(up[m].map(p => place[p])));
+            if (from.length > 1 && from[0] > from[from.length - 1]) { b.order.reverse(); flips.push(b); }
+          }
+          row.flatMap(b => b.order).forEach((m, i) => { place[m] = i; });
+        }
+        const count = crossings(order);
+        if (count < best) { best = count; order.forEach((row, i) => { rows[i] = row; }); }
+        else flips.forEach(b => b.order.reverse());
+      }
+      rows.flat().forEach(b => { setOffsets(b); });
+    }
+
+    // Now the order is settled, make room: neighbours apart, and a family's children beyond the lines of the
+    // family before and short of the lines of the one after.
+    const all = rows.flat(), at = new Map(all.map((b, i) => [b, i]));
+    const rules: Rule[] = rows.flatMap(row => row.slice(1).map((b, i) => ({ a: at.get(row[i])!, b: at.get(b)!, by: apart(row[i], b) })));
+    rows.slice(1).forEach((row, i) => {
+      const families = new Map<string, { block: Block; from: number; kids: string[] }>();
+      const place = Object.fromEntries(row.flatMap(b => b.order).map((m, k) => [m, k]));
+      for (const kid of Object.keys(place)) {
+        if (blocksOf(up[kid]).length !== 1) continue;
+        const key = unionKey(kid);
+        if (!families.has(key)) families.set(key, { block: blockOf[up[kid][0]], from: avg(up[kid].map(p => offset[p])), kids: [] });
+        families.get(key)!.kids.push(kid);
+      }
+      const inOrder = [...families.values()].sort((p, q) => rows[i].indexOf(p.block) - rows[i].indexOf(q.block) || p.from - q.from);
+      inOrder.slice(1).forEach((q, k) => {
+        const p = inOrder[k], last = p.kids[p.kids.length - 1], first = q.kids[0];
+        if (place[last] > place[first]) return;
+        rules.push({ a: at.get(blockOf[last])!, b: at.get(q.block)!, by: offset[last] - q.from + LINE_ROOM });
+        rules.push({ a: at.get(p.block)!, b: at.get(blockOf[first])!, by: p.from - offset[first] + LINE_ROOM });
+      });
+    });
+    space(all.map(b => b.x), rules, positions => {
+      all.forEach((b, i) => { b.x = positions[i]; apply(b); });
+      return all.map(b => {
+        const above = pullUp(b), below = pullDown(b);
+        if (above.length && below.length) return (avg(above) + 2 * avg(below)) / 3;
+        return above.length || below.length ? avg([...above, ...below]) : b.x;
+      });
+    }).forEach((position, i) => { all[i].x = position; apply(all[i]); });
+    // Last, from the youngest up, put parents exactly over their children. Those without children make way.
+    for (const row of [...rows].reverse()) {
+      const below = new Map(row.map(b => [b, pullDown(b)]));
+      settle(row, row.map(b => (below.get(b)!.length ? avg(below.get(b)!) : b.x)), b => (below.get(b)!.length ? 1000 : 1));
+    }
+    // And back down, so a child without children of their own doesn't stand just off their parents' line.
+    for (const row of rows) {
+      const shift = new Map(row.filter(b => !pullDown(b).length && withParents(b).length === 1).map(b => {
+        const by = pullUp(b)[0] - b.x;
+        return [b, Math.abs(by) < 24 ? by : 0];
+      }));
+      settle(row, row.map(b => b.x + (shift.get(b) ?? 0)), b => (shift.get(b) ? 1 : 1000));
+    }
+
     const minX = Math.min(...ids.map(id => x[id])) - W / 2;
     nodes.forEach(id => { x[id] += originX - minX; });
     // Straighten lines that would only step a little to one side.
@@ -251,7 +371,6 @@ export function layoutTree(tree: FamilyData): Layout {
 
     // One connector per set of parents. Overlapping ones get their own lane.
     const unions = new Map<string, Union>();
-    const unionKey = (id: string) => [...up[id]].sort().join('|');
     for (const id of nodes) {
       if (!up[id].length) continue;
       const key = unionKey(id);
@@ -264,7 +383,7 @@ export function layoutTree(tree: FamilyData): Layout {
     const srcX = (u: Union) => {
       const lowest = u.parents.reduce((a, b) => (gen[b] > gen[a] ? b : a));
       if (u.parents.some(p => gen[p] !== gen[lowest])) return x[lowest];
-      const middle = avg(u.parents.map(p => x[p])), slack = isGap(u.parents[0]) ? 0 : u.parents.length > 1 ? COUPLE_GAP / 2 - 3 : 24;
+      const middle = avg(u.parents.map(p => x[p])), slack = isGap(u.parents[0]) ? 0 : u.parents.length > 1 ? COUPLE_GAP / 2 - 1.5 : 24;
       const near = u.kids.map(k => x[k]).sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle))[0];
       return Math.abs(near - middle) <= slack ? near : middle;
     };

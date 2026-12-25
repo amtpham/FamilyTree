@@ -371,3 +371,38 @@ test('people can be found by nickname', () => {
   assert.ok(F.matchesName(p, 'pop') && F.matchesName(p, 'wal'));
   assert.deepEqual([F.nicknameOf(p), F.nicknameOf(sample().people[0])], ['“Wally”', '']);
 });
+
+test('big families joined by marriage keep their branches apart', () => {
+  // Two large families joined by Ann and Bob, whose child Cat married into a third.
+  const t = empty(), ids: Record<string, string> = {};
+  const id = (name: string) => (ids[name] ??= F.addPerson(t, { first: name }));
+  const family = (parents: string, kids: string) => {
+    const [a, b] = parents.split('+').map(id);
+    if (b && !F.spousesOf(t, a).includes(b)) F.addRelationship(t, { personId: a, role: 'spouse', relativeId: b });
+    kids.split(' ').forEach(k => F.addRelationship(t, { personId: a, role: 'child', relativeId: id(k), otherParentId: b }));
+  };
+  family('g1+g2', 'a1 a2 Ann a3 a4 a5');
+  family('g3+g4', 'b1 b2 Bob b3 b4');
+  family('Ann+Bob', 'k1 Cat k2');
+  for (const [p, n] of [['a1', 3], ['a2', 2], ['a4', 4], ['b1', 2], ['b3', 3], ['b4', 1]] as const) family(p, Array.from({ length: n }, (_, i) => p + i).join(' '));
+  family('h1+h2', 'c1 Cal c2');
+  family('c1', 'd1 d2');
+  F.addRelationship(t, { personId: id('Cat'), role: 'spouse', relativeId: id('Cal') });
+
+  const { pos, paths, W } = layoutTree(t);
+  assertNoOverlap(t);
+  assertLinesClear(t);
+  // How far each family's lines reach sideways, and at what height.
+  const reach = new Map<string, { row: number; left: number; right: number }>();
+  for (const p of paths.filter(p => p.kind === 'child')) {
+    const parents = F.parentsOf(t, p.id.slice(6)), key = [...parents].sort().join();
+    const { left, right } = reach.get(key) ?? { left: Infinity, right: -Infinity };
+    reach.set(key, { row: pos[parents[0]].y, left: Math.min(left, p.from.x, p.to.x), right: Math.max(right, p.from.x, p.to.x) });
+  }
+  const all = [...reach.values()];
+  const tangled = all.flatMap((a, i) => all.slice(i + 1).filter(b => a.row === b.row && a.left < b.right && b.left < a.right));
+  assert.ok(tangled.length <= 1, `${tangled.length} pairs of families have lines over each other`);
+  // Neighbours from different families stand further apart than brothers and sisters.
+  const gap = (a: string, b: string) => Math.abs(pos[ids[a]].x - pos[ids[b]].x) - W;
+  assert.ok(gap('a10', 'a11') < gap('a12', 'a20'));
+});

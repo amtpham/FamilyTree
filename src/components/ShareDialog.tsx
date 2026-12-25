@@ -1,15 +1,20 @@
+import { useEffect } from 'react';
+import { readViewCode } from '../lib/code';
 import { setSharing } from '../lib/store';
 import type { Tree } from '../types';
 import { CopyRow, Dialog, useTask } from './Form';
 
 export default function ShareDialog({ tree, onClose }: { tree: Tree; onClose: () => void }) {
   const { busy, error, run } = useTask();
-  const url = `${window.location.href.split('#')[0]}#/view/${tree.shareToken}`;
+  const url = `${window.location.href.split('#')[0]}#${tree.shareToken}`;
+  // Trees shared before links were short get a short one too. The old link keeps working.
+  const isOld = tree.shareToken !== null && !readViewCode(tree.shareToken);
+  useEffect(() => { if (isOld) run(() => setSharing(true)); }, []);
 
   return (
     <Dialog title="Share your tree" onClose={onClose}>
       <p>Anyone with the link can see every profile, including photos, bios and where people live. They can’t change anything.</p>
-      {tree.shareToken && <CopyRow value={url} label="Share link" button="Copy link" />}
+      {tree.shareToken && !isOld && <CopyRow value={url} label="Share link" button="Copy link" />}
       <p className="error" role="alert">{error}</p>
       {tree.shareToken ? (
         <div className="actions">

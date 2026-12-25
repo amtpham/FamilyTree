@@ -48,7 +48,7 @@ It's a side project: everything should run on **free plans**. It runs on Cloudfl
 **Codes and saving**
 - "Start a tree" opens the editor at once. The code is made for the user, never chosen, because it's the only thing protecting the tree.
 - The device remembers its tree. The header asks people to save the code until they've copied it. A lost code can't be recovered.
-- Edit links (`#/edit/<code>`) and view links (`#/view/<token>`) are separate, and the view token can never edit.
+- Edit links (`#/edit/<code>`) and view links (`#<10 characters>`) are separate, and a view link can never edit. View links were 32 characters (`#/view/<token>`) at first; those must keep working.
 - Shared links show everything, including details of living people. The start screen and share dialog say so instead; keep those notices.
 - Nothing may appear in search engines. The whole site is `noindex` (`index.html`, `public/_headers` and the Worker), and codes and view tokens stay after the `#`, which browsers never send to a server.
 - Edits save by themselves. If the tree was also changed elsewhere, the user picks which version to keep; nothing is overwritten silently.
@@ -73,6 +73,8 @@ It's a side project: everything should run on **free plans**. It runs on Cloudfl
 - The + buttons are quiet, always labelled, and never cover a card or each other. A test covers this.
 - Brothers and sisters are always level, and parents one row above, however many generations each side has. Only a marriage across generations may bend this; the cards then spread apart so no line runs behind one. Tests cover both.
 - The first time someone opens a shared link, it asks which person they are, or whether to show everyone. It then opens on their parents, siblings, partner and children, with a "You" mark. It's never asked again; a quiet "Start view" in the corner changes it. The answer stays in their browser and is never sent anywhere.
+- Every family has its own space: wider gaps between families than between brothers and sisters, and lines that stay clear of the neighbours'. Where lines would cross, whole branches are kept together and an in-law's family is placed beside the couple that joins them, even if that puts someone out of birth order.
+- The layout only runs again when something in `shapeOf()` changes, not on every keystroke.
 - People who aren't connected yet stand beside the tree.
 - A profile shows years as two fields side by side, like "1988 – present". A blank second field means the person is living.
 
@@ -116,6 +118,7 @@ Wrangler and its Vite plugin are pinned to versions that run on Node 22.14; newe
 | `src/components/PersonPopup.tsx` | Profile, both viewing and editing |
 | `src/lib/family.ts` | Relationship rules. Only `parent` and `spouse` links are stored; the rest is derived |
 | `src/lib/layout.ts` | Card positions and connector lines |
+| `src/lib/space.ts` | Spreads cards out while keeping the gaps they need |
 | `src/lib/placement.ts` | Spots around a card, and what a drop means |
 | `src/lib/camera.ts` | Pan, zoom, keeping a family in view |
 | `src/styles.css`, `src/theme.ts` | The look, and switching between light and dark |
