@@ -38,7 +38,7 @@ It's a side project: everything should run on **free plans**. It runs on Cloudfl
 - A name is two fields, given names and surname, typed separately. **Never split or guess a name**: one box with guessing, and a middle name field, were both tried and rejected as too many assumptions. Neither part is required.
 - The surname can be shown first or last (no comma). It's one setting for the whole tree, saved with it (`lastFirst`), so shared links follow it too. It's in the profile's More options.
 - A nickname is optional (`nickname`, several separated by commas). The profile shows it as "Known as"; the card shows them all in quotes under the name, on up to two lines; search and the viewer's "Which one is you?" find people by it.
-- Search takes words in any order.
+- Search takes words in any order and ignores accents, including letters like đ that aren't accented ones. Whole-word matches come first, because short names ("An") are inside many others.
 - Trees from before the two fields had their last word saved as the surname. They aren't changed; people correct them by hand.
 
 **Gender**

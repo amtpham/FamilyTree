@@ -38,11 +38,20 @@ export const displayName = (p: Person, order: NameOrder) => fullName(p, order) |
 // All their nicknames, each in quotes, or ''. People separate them with commas, and sometimes ; or /.
 export const nicknamesOf = (p: Person) =>
   (p.nickname ?? '').split(/[,;/]/).map(n => n.trim()).filter(Boolean).map(n => `“${n}”`).join(', ');
-// Every word has to appear somewhere in the name, in any order. Ignores case and accents, so "jose" finds "José".
-const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
-export function matchesName(p: Person, query: string) {
-  const name = plain([displayName(p, {}), p.nickname].join(' '));
-  return plain(query).split(/\s+/).every(word => name.includes(word));
+// Ignores case and accents, so "jose" finds "José". Some letters aren't an accent on another one, such as the first
+// in "Đinh", so they're listed.
+const LETTERS: Record<string, string> = { đ: 'd', ð: 'd', ø: 'o', ł: 'l', ı: 'i', ß: 'ss', æ: 'ae', œ: 'oe', þ: 'th' };
+const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[đðøłıßæœþ]/g, l => LETTERS[l]).trim();
+// Every word has to appear somewhere in the name, in any order. Whole words come first, then the starts of words, so
+// "an" lists An before Anna, and both before Hoang.
+export function findPeople(people: Person[], query: string, order: NameOrder): Person[] {
+  const words = plain(query).split(/\s+/);
+  const missing = (p: Person) => {
+    const name = plain([displayName(p, {}), p.nickname].join(' ')), parts = name.split(/[^\p{L}\p{N}]+/u);
+    return words.reduce((sum, w) => sum + (parts.includes(w) ? 0 : parts.some(n => n.startsWith(w)) ? 1 : name.includes(w) ? 2 : Infinity), 0);
+  };
+  return people.map(p => ({ p, by: missing(p), name: displayName(p, order) })).filter(({ by }) => by < Infinity)
+    .sort((a, b) => a.by - b.by || a.name.localeCompare(b.name)).map(({ p }) => p);
 }
 export const shortName = (p: Person) => p.first || p.last;
 const firstName = (p: Person) => shortName(p) || 'Someone unnamed';

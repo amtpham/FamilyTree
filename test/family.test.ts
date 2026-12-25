@@ -1,7 +1,7 @@
 // Run with: npm test
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import type { FamilyData, Role } from '../src/types';
+import type { FamilyData, Person, Role } from '../src/types';
 import * as F from '../src/lib/family';
 import { layoutTree } from '../src/lib/layout';
 import { fit } from '../src/lib/camera';
@@ -10,6 +10,8 @@ import { sampleTree } from './sampleFamily';
 
 const sample = () => sampleTree();
 const empty = (): FamilyData => ({ people: [], links: [] });
+
+const matchesName = (p: Person, query: string) => F.findPeople([p], query, {}).length === 1;
 
 function assertNoOverlap(tree: FamilyData, focus?: string) {
   const { pos, W, H } = layoutTree(tree, focus);
@@ -350,7 +352,7 @@ test('partners from two generations of one family don’t stretch the tree', () 
 test('names can be written surname first, and are found in any order', () => {
   const p = { ...sample().people[0], first: 'Van An', last: 'Tran' };
   assert.deepEqual([F.fullName(p, {}), F.fullName(p, { lastFirst: true })], ['Van An Tran', 'Tran Van An']);
-  assert.ok(F.matchesName(p, 'tran an') && F.matchesName(p, 'an tran') && !F.matchesName(p, 'an hale'));
+  assert.ok(matchesName(p, 'tran an') && matchesName(p, 'an tran') && !matchesName(p, 'an hale'));
 });
 
 test('a viewer starts with their parents, siblings, partner and children in view', () => {
@@ -364,12 +366,12 @@ test('a viewer starts with their parents, siblings, partner and children in view
     assert.ok(cam.y + box.top * cam.k >= 0 && cam.y + box.bottom * cam.k <= stage.height);
   }
   assert.ok(pos.walter.y < box.top && box.right - box.left < layout.bounds.right - layout.bounds.left);
-  assert.ok(F.matchesName(F.person(t, 'anna'), 'hale an') && F.matchesName(F.person(t, 'anna'), 'ANNA h') && !F.matchesName(F.person(t, 'anna'), 'ben'));
+  assert.ok(matchesName(F.person(t, 'anna'), 'hale an') && matchesName(F.person(t, 'anna'), 'ANNA h') && !matchesName(F.person(t, 'anna'), 'ben'));
 });
 
 test('people can be found by nickname', () => {
   const p = { ...sample().people[0], nickname: 'Wally, Pop' };
-  assert.ok(F.matchesName(p, 'pop') && F.matchesName(p, 'wal'));
+  assert.ok(matchesName(p, 'pop') && matchesName(p, 'wal'));
   assert.deepEqual([F.nicknamesOf(p), F.nicknamesOf({ ...p, nickname: ' Wally ; Pop,, ' }), F.nicknamesOf(sample().people[0])], ['“Wally”, “Pop”', '“Wally”, “Pop”', '']);
 });
 
@@ -457,4 +459,16 @@ test('someone looking at the tree has their close family together, with in-laws 
   // Seen from the other family, it's their cousins who stand together.
   const theirs = row('far1').flatMap((n, i) => (/^(far\d|c3|c4)$/.test(n) ? [i] : []));
   assert.equal(theirs[theirs.length - 1] - theirs[0], theirs.length - 1);
+});
+
+test('search ignores accents, and puts whole names before parts of names', () => {
+  const people = [['Thị Hoàng Lan', 'Phạm'], ['An', 'Đinh'], ['Anh', 'Dinh'], ['Søren', 'Łukasz'], ['Thanh', 'Đỗ']]
+    .map(([first, last], i) => ({ ...sample().people[0], id: `p${i}`, first, last, nickname: '' }));
+  const found = (query: string) => F.findPeople(people, query, {}).map(p => p.first);
+  assert.deepEqual(found('dinh'), ['An', 'Anh']);
+  assert.deepEqual([found('ĐINH'), found('đinh an')], [['An', 'Anh'], ['An', 'Anh']]);
+  assert.deepEqual([found('pham thi hoang lan'), found('do thanh'), found('soren lukasz')], [['Thị Hoàng Lan'], ['Thanh'], ['Søren']]);
+  assert.deepEqual(found('an'), ['An', 'Anh', 'Thanh', 'Thị Hoàng Lan']);
+  assert.equal(found('').length, 5);
+  assert.deepEqual(found('hale'), []);
 });

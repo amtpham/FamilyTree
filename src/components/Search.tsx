@@ -1,5 +1,5 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
-import { displayName, lifespan, matchesName, nicknamesOf } from '../lib/family';
+import { displayName, findPeople, lifespan, nicknamesOf } from '../lib/family';
 import type { Tree } from '../types';
 import { Avatar } from './Photos';
 
@@ -9,9 +9,7 @@ export default function Search({ tree, onFind }: { tree: Tree; onFind: (personId
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const list = useRef<HTMLUListElement>(null);
-  const matches = tree.people
-    .filter(p => matchesName(p, query))
-    .sort((a, b) => displayName(a, tree).localeCompare(displayName(b, tree)));
+  const matches = findPeople(tree.people, query, tree);
 
   useEffect(() => { list.current?.children[active]?.scrollIntoView({ block: 'nearest' }); }, [active, open]);
 

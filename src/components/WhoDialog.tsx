@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { displayName, lifespan, matchesName, nicknamesOf, parentsOf, person, shortName } from '../lib/family';
+import { displayName, findPeople, lifespan, nicknamesOf, parentsOf, person, shortName } from '../lib/family';
 import type { Person, Tree } from '../types';
 import { Dialog } from './Form';
 import { Avatar } from './Photos';
@@ -10,7 +10,7 @@ export default function WhoDialog({ tree, people, editing, onChoose, onClose }: 
   tree: Tree; people: Person[]; editing: boolean; onChoose: (id: string | null) => void; onClose: () => void;
 }) {
   const [query, setQuery] = useState('');
-  const matches = people.filter(p => matchesName(p, query)).sort((a, b) => displayName(a, tree).localeCompare(displayName(b, tree)));
+  const matches = findPeople(people, query, tree);
   // Names repeat in families, so parents are shown too.
   const about = (p: Person) => {
     const parents = parentsOf(tree, p.id).map(id => shortName(person(tree, id))).filter(Boolean);
