@@ -53,9 +53,9 @@ async function route(request: Request, env: Env): Promise<Response> {
   if (action === 'POST /api/trees') {
     if (!(await env.NEW_TREES.limit({ key: visitor })).success) throw slowDown();
     const body = await readBody(request);
-    const { name, people, links } = readTree(body.tree);
+    const { name, ...content } = readTree(body.tree);
     const added = await env.DB.prepare('INSERT INTO trees (id, edit_code_hash, name, data) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING')
-      .bind(crypto.randomUUID(), await codeHash(body.code), name, JSON.stringify({ people, links })).run();
+      .bind(crypto.randomUUID(), await codeHash(body.code), name, JSON.stringify(content)).run();
     if (!added.meta.changes) throw new Problem(400, 'That code can’t be used. Try again.');
     return reply({ version: 1 }, 201);
   }
@@ -82,14 +82,14 @@ async function route(request: Request, env: Env): Promise<Response> {
     if (format < FORMAT && format < formatNeeded(JSON.parse(data))) {
       throw new Problem(426, 'Family Tree has been updated. Note your last change, then refresh this page.');
     }
-    const { name, people, links } = readTree(body.tree);
+    const { name, ...content } = readTree(body.tree);
     if (typeof body.version !== 'number') throw new Problem(400, 'That request couldn’t be read.');
     // Checking the version in the same statement means two saves can't both win.
     const result = await env.DB.prepare('UPDATE trees SET name = ?, data = ?, version = version + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND version = ?')
-      .bind(name, JSON.stringify({ people, links }), id, body.version).run();
+      .bind(name, JSON.stringify(content), id, body.version).run();
     if (!result.meta.changes) throw new Problem(409, 'This tree was changed somewhere else.');
     // The tree is saved either way; the daily cleanup copes with marks that are out of date.
-    await markUnused(env, id, people.flatMap(p => p.photos.map(x => x.id))).catch(console.error);
+    await markUnused(env, id, content.people.flatMap(p => p.photos.map(x => x.id))).catch(console.error);
     return reply({ version: body.version + 1 });
   }
 

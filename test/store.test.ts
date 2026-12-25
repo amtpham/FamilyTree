@@ -124,3 +124,10 @@ test('a tree from before the server can be brought over', async () => {
   await store.startFromEarlier();
   assert.deepEqual([server.tree!.name, server.tree!.people[0].bio, server.tree!.people[0].photos], ['Old tree', 'Hello', []]);
 });
+
+test('the name order survives reopening the tree', async () => {
+  store.updateTree(t => { t.lastFirst = true; });
+  await wait();
+  await store.openRemembered();
+  assert.equal(now().tree!.lastFirst, true);
+});

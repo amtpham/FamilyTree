@@ -1,18 +1,18 @@
 import { displayName, person as personIn, updatePerson } from '../lib/family';
-import type { LookPart, Person } from '../types';
+import type { LookPart, Person, Tree } from '../types';
 import { useUi } from '../ui';
 import Character, { LOOK_OPTIONS, lookOf } from './Character';
 import { Dialog } from './Form';
 
 // Changes someone's drawn character. Every choice shows straight away, on them and in the tree.
-export default function LookDialog({ person: p, onClose }: { person: Person; onClose: () => void }) {
+export default function LookDialog({ tree, person: p, onClose }: { tree: Tree; person: Person; onClose: () => void }) {
   const ui = useUi();
   const now = lookOf(p), isDrawn = Boolean(p.gender || p.look);
   const choose = (part: LookPart, option: string) =>
     ui.edit(t => updatePerson(t, p.id, { look: { ...personIn(t, p.id).look, [part]: option } }));
 
   return (
-    <Dialog title={`${displayName(p)}’s look`} onClose={onClose} wide>
+    <Dialog title={`${displayName(p, tree)}’s look`} onClose={onClose} wide>
       <div className="look">
         <div className="look-now"><span className="avatar"><Character person={p} /></span></div>
         <div className="look-parts">

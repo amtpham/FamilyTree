@@ -54,8 +54,8 @@ export const useStore = () => useSyncExternalStore(subscribe, () => state);
 
 // Fills in fields added since a tree was saved. When saved data changes shape, extend this.
 const BLANK: Omit<Person, 'id'> = { first: '', last: '', gender: '', genderLabel: '', born: null, died: null, birthplace: '', residence: '', occupation: '', bio: '', photos: [] };
-function upgrade({ name, people, links, shareToken }: Tree): Tree {
-  return { name, people: people.map(p => ({ ...BLANK, ...p, ...readGender(p.gender ?? '', p.genderLabel ?? '') })), links, shareToken };
+function upgrade({ name, people, links, shareToken, lastFirst }: Tree): Tree {
+  return { name, people: people.map(p => ({ ...BLANK, ...p, ...readGender(p.gender ?? '', p.genderLabel ?? '') })), links, shareToken, ...(lastFirst && { lastFirst }) };
 }
 
 // ---- Opening and closing

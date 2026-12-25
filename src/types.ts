@@ -4,8 +4,8 @@ export type Gender = '' | 'female' | 'male' | 'nonbinary';
 
 export interface Person {
   id: string;
-  first: string;
-  last: string;
+  first: string; // all given names
+  last: string; // surname
   gender: Gender;
   genderLabel: string; // the word they use, when gender is nonbinary
   born: number | null;
@@ -15,6 +15,7 @@ export interface Person {
   occupation: string;
   bio: string;
   photos: Photo[]; // the first is the main picture
+  nickname?: string; // what the family calls them; several are separated by commas
   look?: Look; // parts of their drawn character chosen by hand
   order?: number; // place among siblings once arranged by hand; otherwise they go by birth year
 }
@@ -33,9 +34,13 @@ export interface Link {
   to: string;
 }
 
-export interface FamilyData {
+export interface FamilyData extends NameOrder {
   people: Person[];
   links: Link[];
+}
+// Surnames are written first ("Tran Van An"), for everyone in the tree. Left out when they aren't.
+export interface NameOrder {
+  lastFirst?: boolean;
 }
 export interface TreeContent extends FamilyData {
   name: string;

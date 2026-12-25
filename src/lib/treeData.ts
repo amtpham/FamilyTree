@@ -5,8 +5,8 @@ export const MAX_BYTES = 1_500_000; // the database allows 2 MB per row
 
 // Goes up when trees can hold something an older version of the app would drop. The app sends its FORMAT
 // with every save, so a page left open since before an update can't erase what it doesn't know about.
-export const FORMAT = 2;
-export const formatNeeded = (tree: Pick<TreeContent, 'people'>) => (tree.people.some(p => p.look) ? 2 : 1);
+export const FORMAT = 3;
+export const formatNeeded = (tree: Pick<TreeContent, 'people' | 'lastFirst'>) => (tree.lastFirst || tree.people.some(p => p.nickname) ? 3 : tree.people.some(p => p.look) ? 2 : 1);
 
 type Fields = Record<string, unknown>;
 const bad = (): never => { throw new Error('This tree couldn’t be read.'); };
@@ -36,11 +36,13 @@ function cleanLook(v: unknown): Look | null {
 
 function cleanPerson(v: unknown): Person {
   const p = fields(v), look = p.look === undefined ? null : cleanLook(p.look);
+  const nickname = text(p.nickname ?? '').trim().slice(0, 80);
   return {
     id: id(p.id), first: text(p.first), last: text(p.last), ...readGender(p.gender, p.genderLabel ?? ''),
     born: year(p.born), died: year(p.died),
     birthplace: text(p.birthplace), residence: text(p.residence), occupation: text(p.occupation), bio: text(p.bio),
     photos: list(p.photos).map(x => ({ id: id(fields(x).id) })),
+    ...(nickname && { nickname }),
     ...(look && { look }),
     ...(p.order !== undefined && { order: number(p.order) }),
   };
@@ -57,5 +59,5 @@ export function cleanTree(v: unknown): TreeContent {
     if (!ids.has(id(from)) || !ids.has(id(to))) bad();
     return { type: oneOf(type, ['parent', 'spouse']), from: id(from), to: id(to) };
   });
-  return { name: text(t.name).trim().slice(0, 80) || 'My family tree', people, links };
+  return { name: text(t.name).trim().slice(0, 80) || 'My family tree', people, links, ...(t.lastFirst === true && { lastFirst: true }) };
 }

@@ -80,22 +80,28 @@ export function targetAt(tree: FamilyData, { pos, W, H }: Layout, carried: strin
 
 export interface Box { left: number; right: number; top: number; bottom: number }
 
+const around = (boxes: Box[]): Box => ({
+  left: Math.min(...boxes.map(b => b.left)), right: Math.max(...boxes.map(b => b.right)),
+  top: Math.min(...boxes.map(b => b.top)), bottom: Math.max(...boxes.map(b => b.bottom)),
+});
+const cardBox = ({ pos, W, H }: Layout, id: string): Box => ({ left: pos[id].x - W / 2, right: pos[id].x + W / 2, top: pos[id].y, bottom: pos[id].y + H });
+
+// Someone with their parents, brothers and sisters, partner and children: where a viewer who is this person starts.
+export const familyBox = (tree: FamilyData, layout: Layout, id: string) =>
+  around([id, ...parentsOf(tree, id), ...siblingsOf(tree, id), ...partnersOf(tree, id), ...childrenOf(tree, id)].map(f => cardBox(layout, f)));
+
 // What should stay visible while someone's profile is open: their immediate family,
 // or only their own card when the family is wider than `maxWidth`.
 export function focusBox(tree: FamilyData, layout: Layout, id: string, k: number, canEdit: boolean, maxWidth: number): Box {
-  const { pos, W, H } = layout, s = handleScale(k);
-  const own: Box[] = [{ left: pos[id].x - W / 2, right: pos[id].x + W / 2, top: pos[id].y, bottom: pos[id].y + H }];
+  const s = handleScale(k);
+  const own: Box[] = [cardBox(layout, id)];
   if (canEdit) {
     for (const h of handlesFor(tree, layout, id, k)) {
       own.push({ left: h.x - 42 * s, right: h.x + 42 * s, top: h.y - 14 * s, bottom: h.y + 14 * s });
     }
   }
   const family = [...parentsOf(tree, id), ...partnersOf(tree, id), ...childrenOf(tree, id)]
-    .map(f => ({ left: pos[f].x - W / 2, right: pos[f].x + W / 2, top: pos[f].y, bottom: pos[f].y + H }));
-  const around = (boxes: Box[]): Box => ({
-    left: Math.min(...boxes.map(b => b.left)), right: Math.max(...boxes.map(b => b.right)),
-    top: Math.min(...boxes.map(b => b.top)), bottom: Math.max(...boxes.map(b => b.bottom)),
-  });
+    .map(f => cardBox(layout, f));
   const all = around([...own, ...family]);
   return (all.right - all.left) * k <= maxWidth ? all : around(own);
 }

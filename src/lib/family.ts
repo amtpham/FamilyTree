@@ -5,7 +5,7 @@
 //   { type: 'spouse', from: personId, to: personId }
 // Everything else (son, mother, sister...) is derived from links plus gender.
 
-import type { FamilyData, Gender, Kind, Person, PersonFields, Photo, Role } from '../types';
+import type { FamilyData, Gender, Kind, NameOrder, Person, PersonFields, Photo, Role } from '../types';
 
 export const ROLES: Record<Role, { kind: Kind; gender?: Gender }> = {
   mother:   { kind: 'parent',  gender: 'female' },
@@ -30,22 +30,25 @@ export function person(tree: FamilyData, id: string): Person {
   if (!found) throw new Error('That person is no longer in the tree.');
   return found;
 }
-export const fullName = (p: Person) => [p.first, p.last].filter(Boolean).join(' ');
+// `order` is the tree, or anything else that says which name comes first.
+export const fullName = (p: Person, order: NameOrder) => (order.lastFirst ? [p.last, p.first] : [p.first, p.last]).filter(Boolean).join(' ');
 
 // People can be added blank and filled in later, so anything shown to users needs a stand-in name.
-export const displayName = (p: Person) => fullName(p) || 'Unnamed';
-const firstName = (p: Person) => p.first || 'Someone unnamed';
-export const isBlank = (p: Person) => !fullName(p) && !lifespan(p);
+export const displayName = (p: Person, order: NameOrder) => fullName(p, order) || 'Unnamed';
+// The one nickname there's room for on a card, in quotes, or ''.
+export const nicknameOf = (p: Person) => { const [first] = (p.nickname ?? '').split(','); return first.trim() && `“${first.trim()}”`; };
+// Every word has to appear somewhere in the name, in any order. Ignores case and accents, so "jose" finds "José".
+const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+export function matchesName(p: Person, query: string) {
+  const name = plain([displayName(p, {}), p.nickname].join(' '));
+  return plain(query).split(/\s+/).every(word => name.includes(word));
+}
+export const shortName = (p: Person) => p.first || p.last;
+const firstName = (p: Person) => shortName(p) || 'Someone unnamed';
+export const isBlank = (p: Person) => !shortName(p) && !lifespan(p);
 
 // Nothing recorded at all, apart from perhaps a gender: only there to hold relatives together.
-export const isPlaceholder = (p: Person) => isBlank(p) && !p.photos.length && !p.bio && !p.birthplace && !p.residence && !p.occupation;
-
-// The last word is the last name; everything before it is the first.
-export function splitName(name: string) {
-  const words = name.trim().split(/\s+/);
-  const last = words.length > 1 ? words.pop()! : '';
-  return { first: words.join(' '), last };
-}
+export const isPlaceholder = (p: Person) => isBlank(p) && !p.nickname && !p.photos.length && !p.bio && !p.birthplace && !p.residence && !p.occupation;
 
 export function lifespan(p: Person) {
   if (p.born && p.died) return `${p.born}–${p.died}`;

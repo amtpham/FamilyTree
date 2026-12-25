@@ -4,7 +4,7 @@ import {
 import { rectSortingStrategy, SortableContext, sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { type ChangeEvent, useContext, useRef, useState } from 'react';
-import { addPhotos, displayName, movePhoto, removePhoto } from '../lib/family';
+import { addPhotos, movePhoto, removePhoto, shortName } from '../lib/family';
 import { PhotoAccess, type PhotoSize, savePhoto, usePhotoUrl } from '../lib/photos';
 import { updateTree } from '../lib/store';
 import type { Person, Photo } from '../types';
@@ -16,8 +16,8 @@ import { Dialog } from './Form';
 export function Avatar({ person }: { person: Person }) {
   const url = usePhotoUrl(person.photos[0], 'thumb');
   return (
-    <span className={url || person.first ? 'avatar' : 'avatar empty'} aria-hidden="true">
-      {url ? <img src={url} alt="" draggable={false} /> : person.first && <Character person={person} />}
+    <span className={url || shortName(person) ? 'avatar' : 'avatar empty'} aria-hidden="true">
+      {url ? <img src={url} alt="" draggable={false} /> : shortName(person) && <Character person={person} />}
     </span>
   );
 }
@@ -60,7 +60,7 @@ export function useAddPhotos(person: Person) {
 }
 
 // Thumbnails of every photo; clicking one opens the viewer. Editors can add, remove and drag to reorder.
-export function Gallery({ person, canEdit, adding }: { person: Person; canEdit: boolean; adding: ReturnType<typeof useAddPhotos> }) {
+export function Gallery({ name, person, canEdit, adding }: { name: string; person: Person; canEdit: boolean; adding: ReturnType<typeof useAddPhotos> }) {
   const ui = useUi();
   const [viewing, setViewing] = useState<number | null>(null);
   const [sorting, setSorting] = useState(false);
@@ -108,7 +108,7 @@ export function Gallery({ person, canEdit, adding }: { person: Person; canEdit: 
         </SortableContext>
       </DndContext>
       {viewing !== null && photos.length > 0 && (
-        <PhotoViewer person={person} startAt={viewing} canEdit={canEdit} onClose={() => setViewing(null)} />
+        <PhotoViewer name={name} person={person} startAt={viewing} canEdit={canEdit} onClose={() => setViewing(null)} />
       )}
     </>
   );
@@ -139,7 +139,8 @@ function Thumb({ person, index, canEdit, onView }: { person: Person; index: numb
   );
 }
 
-export function PhotoViewer({ person, startAt = 0, canEdit, onClose }: {
+export function PhotoViewer({ name, person, startAt = 0, canEdit, onClose }: {
+  name: string;
   person: Person; startAt?: number; canEdit: boolean; onClose: () => void;
 }) {
   const ui = useUi();
@@ -153,12 +154,12 @@ export function PhotoViewer({ person, startAt = 0, canEdit, onClose }: {
   }
 
   return (
-    <Dialog title={displayName(person)} onClose={onClose} wide>
+    <Dialog title={name} onClose={onClose} wide>
       <div className="viewer" onKeyDown={e => {
         if (e.key === 'ArrowLeft') step(-1);
         if (e.key === 'ArrowRight') step(1);
       }}>
-        <div className="viewer-image"><PhotoImage photo={photo} size="full" alt={`${displayName(person)}, photo ${index + 1} of ${count}`} /></div>
+        <div className="viewer-image"><PhotoImage photo={photo} size="full" alt={`${name}, photo ${index + 1} of ${count}`} /></div>
         <div className="actions">
           {count > 1 && (
             <div className="extra">

@@ -15,11 +15,11 @@ export const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.ma
 // Room left for the tree once the popup is beside it.
 export const roomBeside = (stage: Size) => (isNarrow(stage) ? stage.width : stage.width - POPUP_WIDTH - 2 * POPUP_GAP) - PAD;
 
-// The whole tree. Also the opening view, on every screen size.
+// Shows all of a box: the whole tree, or a viewer's own family.
 export function fit(stage: Size, { left, right, top, bottom }: Box): Camera {
   const w = right - left, h = bottom - top;
   const k = clamp(Math.min((stage.width - 64) / (w || 1), (stage.height - 100) / (h || 1)), MIN_ZOOM, 1);
-  return { k, x: (stage.width - w * k) / 2 - left * k, y: Math.max(32, (stage.height - h * k) / 2 - 20) };
+  return { k, x: (stage.width - w * k) / 2 - left * k, y: Math.max(32, (stage.height - h * k) / 2 - 20) - top * k };
 }
 
 // Smallest zoom at which faces and names are comfortable to read.

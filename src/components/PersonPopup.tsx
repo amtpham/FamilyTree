@@ -1,7 +1,7 @@
 import { type CSSProperties, type FocusEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { clamp, POPUP_GAP, POPUP_WIDTH, type Size } from '../lib/camera';
 import {
-  deletePerson, displayName, fullName, isBlank, relativesOf, removeRelationship, ROLE_NAMES, roleName, ROLES, splitName, updatePerson, yearsNote,
+  deletePerson, displayName, fullName, isBlank, relativesOf, removeRelationship, ROLE_NAMES, roleName, ROLES, shortName, updatePerson, yearsNote,
 } from '../lib/family';
 import { readGender } from '../lib/treeData';
 import type { Gender, Kind, Person, PersonFields, Tree } from '../types';
@@ -18,7 +18,7 @@ interface Props {
   canEdit: boolean;
 }
 
-type Part = 'years' | 'birthplace' | 'home' | 'work' | 'bio';
+type Part = 'nickname' | 'years' | 'birthplace' | 'home' | 'work' | 'bio';
 
 // A person's profile. Viewers and editors see the same page; for editors the text can be
 // typed over, and chips underneath offer whatever is still missing.
@@ -29,7 +29,7 @@ export default function PersonPopup({ tree, person: p, beside, area, onClose, ca
   const [opened, setOpened] = useState<Part | null>(null); // a part kept on show while it's being filled in
   const [viewing, setViewing] = useState(false); // the main picture, enlarged
   const photos = useAddPhotos(p);
-  const startsBlank = useRef(canEdit && !fullName(p)).current;
+  const startsBlank = useRef(canEdit && !fullName(p, tree)).current;
 
   useLayoutEffect(() => {
     const el = ref.current!, measure = () => setHeight(el.offsetHeight);
@@ -53,7 +53,7 @@ export default function PersonPopup({ tree, person: p, beside, area, onClose, ca
   };
 
   const filled: Record<Part, boolean> = {
-    years: Boolean(p.born || p.died), birthplace: Boolean(p.birthplace), home: Boolean(p.residence), work: Boolean(p.occupation), bio: Boolean(p.bio),
+    nickname: Boolean(p.nickname), years: Boolean(p.born || p.died), birthplace: Boolean(p.birthplace), home: Boolean(p.residence), work: Boolean(p.occupation), bio: Boolean(p.bio),
   };
   const shows = (part: Part) => filled[part] || (canEdit && opened === part);
   // Keeps a part open while focus is inside it, so emptying it doesn't make it vanish mid-edit.
@@ -61,7 +61,7 @@ export default function PersonPopup({ tree, person: p, beside, area, onClose, ca
     onFocus: () => setOpened(part),
     onBlur: (e: FocusEvent<HTMLElement>) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpened(null); },
   } : {};
-  const chips = ([['years', 'Years'], ['birthplace', 'Birthplace'], ['home', p.died ? 'Lived in' : 'Lives in'], ['work', 'Occupation'], ['bio', 'Bio']] as [Part, string][])
+  const chips = ([['nickname', 'Nickname'], ['years', 'Years'], ['birthplace', 'Birthplace'], ['home', p.died ? 'Lived in' : 'Lives in'], ['work', 'Occupation'], ['bio', 'Bio']] as [Part, string][])
     .filter(([part]) => !shows(part));
 
   // One piece of text: editable for editors, plain for viewers.
@@ -74,7 +74,7 @@ export default function PersonPopup({ tree, person: p, beside, area, onClose, ca
   const isLoose = tree.people.length > 1 && !tree.links.some(l => l.from === p.id || l.to === p.id);
 
   return (
-    <section ref={ref} className="popup" role="dialog" aria-label={displayName(p)} tabIndex={-1}
+    <section ref={ref} className="popup" role="dialog" aria-label={displayName(p, tree)} tabIndex={-1}
       style={{ '--x': `${x}px`, '--y': `${y}px`, width: POPUP_WIDTH } as CSSProperties}>
       <button className="close" aria-label="Close" onClick={onClose}><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" /></svg></button>
 
@@ -88,16 +88,25 @@ export default function PersonPopup({ tree, person: p, beside, area, onClose, ca
           : p.photos.length ? (
             <button className="portrait" onClick={() => setViewing(true)} aria-label="View main picture"><Avatar person={p} /></button>
           ) : <Avatar person={p} />}
-        {canEdit && !p.photos.length && p.first && <button className="chip edit-look" onClick={() => ui.openDialog({ type: 'look', personId: p.id })}>Edit look</button>}
-        <h2>{canEdit
-          ? <Editable label="Name" value={fullName(p)} placeholder="Type a name" autoFocus={startsBlank} onSave={v => save(splitName(v))} />
-          : displayName(p)}</h2>
+        {canEdit && !p.photos.length && shortName(p) && <button className="chip edit-look" onClick={() => ui.openDialog({ type: 'look', personId: p.id })}>Edit look</button>}
+        {/* Two fields, so nobody has to guess which part is the surname. Side by side they read as one name. */}
+        <h2 className="name">{canEdit
+          ? (tree.lastFirst ? ['last', 'first'] as const : ['first', 'last'] as const).map((part, i) => (
+            <Editable key={part} fit label={part === 'first' ? 'Given names' : 'Surname'} placeholder={part === 'first' ? 'Given names' : 'Surname'}
+              value={p[part]} autoFocus={startsBlank && i === 0} onSave={v => save({ [part]: v })} />
+          ))
+          : displayName(p, tree)}</h2>
         {canEdit && <RoleQuestion tree={tree} person={p} onPick={gender => save(readGender(gender))} />}
         {shows('work') && <div className="work" {...holding('work')}>{text('Occupation', p.occupation, 'What do they do?', v => save({ occupation: v }), { autoFocus: !filled.work })}</div>}
       </div>
 
-      {(shows('years') || shows('birthplace') || shows('home')) && (
+      {(shows('nickname') || shows('years') || shows('birthplace') || shows('home')) && (
         <dl>
+          {shows('nickname') && (
+            <div {...holding('nickname')}><dt>Known as</dt><dd>
+              {text('Nickname', p.nickname ?? '', 'What the family calls them', v => save({ nickname: v }), { autoFocus: !filled.nickname })}
+            </dd></div>
+          )}
           {shows('years') && (
             <div {...holding('years')}><dt>Years</dt><dd className="years">
               {text('Birth year', p.born ? String(p.born) : '', 'Born', saveYear('born'), { className: 'year', onLeave: true, autoFocus: !filled.years }) || '?'}
@@ -126,8 +135,8 @@ export default function PersonPopup({ tree, person: p, beside, area, onClose, ca
           {text('Bio', p.bio, 'What should the family remember about them?', v => save({ bio: v }), { multiline: true, autoFocus: !filled.bio })}
         </div>
       )}
-      {viewing && p.photos.length > 0 && <PhotoViewer person={p} canEdit={canEdit} onClose={() => setViewing(false)} />}
-      {p.photos.length > (canEdit ? 0 : 1) && <Gallery person={p} canEdit={canEdit} adding={photos} />}
+      {viewing && p.photos.length > 0 && <PhotoViewer name={displayName(p, tree)} person={p} canEdit={canEdit} onClose={() => setViewing(false)} />}
+      {p.photos.length > (canEdit ? 0 : 1) && <Gallery name={displayName(p, tree)} person={p} canEdit={canEdit} adding={photos} />}
       {!canEdit && !Object.values(filled).some(Boolean) && !p.photos.length && <p className="hint">Nothing has been added about them yet.</p>}
 
       {canEdit && (
@@ -159,7 +168,7 @@ function RoleQuestion({ tree, person: p, onPick }: { tree: Tree; person: Person;
   const roles = ROLE_NAMES.filter(r => ROLES[r].kind === kind); // the neutral word means nonbinary
   return (
     <div className="role" role="group" aria-label="Relationship">
-      {other.first && <span>{other.first}’s</span>}
+      {shortName(other) && <span>{shortName(other)}’s</span>}
       {roles.map(r => <button key={r} className="chip" onClick={() => onPick(ROLES[r].gender ?? 'nonbinary')}>{r}</button>)}
     </div>
   );
@@ -174,7 +183,7 @@ function MoreOptions({ tree, person: p, onDeleted }: { tree: Tree; person: Perso
   function remove() {
     let left = false;
     ui.changeWithUndo(t => { left = deletePerson(t, p.id); },
-      () => (left ? `${displayName(p)} deleted. A blank card keeps their relatives connected.` : `${displayName(p)} deleted`));
+      () => (left ? `${displayName(p, tree)} deleted. A blank card keeps their relatives connected.` : `${displayName(p, tree)} deleted`));
     onDeleted();
   }
   const setGender = (typed: string) => ui.edit(t => updatePerson(t, p.id, readGender(typed)));
@@ -186,10 +195,10 @@ function MoreOptions({ tree, person: p, onDeleted }: { tree: Tree; person: Perso
       <dl>
         <div><dt>Linked to</dt><dd className="chips">
           {relatives.map(({ kind, relative }) => {
-            const role = roleName(kind, relative), name = displayName(relative);
+            const role = roleName(kind, relative), name = displayName(relative, tree);
             return (
               <span key={relative.id} className="chip link-chip">
-                {relative.first || name}<small>{role}</small>
+                {shortName(relative) || name}<small>{role}</small>
                 <button title="Unlink" aria-label={`Unlink ${name} as ${role}`}
                   onClick={() => ui.changeWithUndo(t => removeRelationship(t, p.id, kind, relative.id), () => `${name} unlinked`)}>
                   <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" /></svg>
@@ -199,6 +208,13 @@ function MoreOptions({ tree, person: p, onDeleted }: { tree: Tree; person: Perso
           })}
           {tree.people.length > 1 && <button className="chip" onClick={() => ui.openDialog({ type: 'connect', personId: p.id })}>+ Link someone</button>}
         </dd></div>
+        <div><dt>Names</dt><dd className="choices" role="group" aria-label="Name order for everyone">
+          {[false, true].map(last => (
+            <button key={String(last)} aria-pressed={Boolean(tree.lastFirst) === last}
+              onClick={() => ui.edit(t => { if (last) t.lastFirst = true; else delete t.lastFirst; })}>{last ? 'Surname first' : 'Given first'}</button>
+          ))}
+          <small>Changes every name in the tree</small>
+        </dd></div>
         <div><dt>Gender</dt><dd className="choices" role="group" aria-label="Gender">
           {GENDERS.map(([value, label]) => (
             <button key={value} aria-pressed={p.gender === value} onClick={() => setGender(p.gender === value ? '' : value)}>{label}</button>
@@ -206,7 +222,7 @@ function MoreOptions({ tree, person: p, onDeleted }: { tree: Tree; person: Perso
           <Editable className="own-gender" label="Another gender" placeholder="Your own" value={p.genderLabel} onSave={setGender} />
         </dd></div>
       </dl>
-      <button className="delete" onClick={remove}>Delete {p.first || 'this person'}</button>
+      <button className="delete" onClick={remove}>Delete {shortName(p) || 'this person'}</button>
     </details>
   );
 }

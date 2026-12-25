@@ -17,7 +17,7 @@ export default function ChildrenDialog({ tree, couple: [a, b], undo, onClose }: 
   const chosen = groups.map(g => ({ ...g, children: g.children.filter(c => !skipped.includes(c.id)) }));
   const count = chosen.reduce((n, g) => n + g.children.length, 0);
   const childWord = count === 1 ? 'child' : 'children';
-  const name = (id: string) => fullName(findPerson(tree, id)!) || 'the new partner';
+  const name = (id: string) => fullName(findPerson(tree, id)!, tree) || 'the new partner';
 
   // The browser closes the dialog itself, which puts the cursor back where it was, such as a new partner's name.
   function submit(e: SubmitEvent<HTMLFormElement>) {
@@ -38,7 +38,7 @@ export default function ChildrenDialog({ tree, couple: [a, b], undo, onClose }: 
                 <input type="checkbox" checked={!skipped.includes(c.id)}
                   onChange={e => setSkipped(ids => (e.target.checked ? ids.filter(id => id !== c.id) : [...ids, c.id]))} />
                 <Avatar person={c} />
-                <span>{displayName(c)}<small>{lifespan(c)}</small></span>
+                <span>{displayName(c, tree)}<small>{lifespan(c)}</small></span>
               </label>
             ))}
           </fieldset>

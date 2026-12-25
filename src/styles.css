@@ -79,7 +79,8 @@ hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 0; }
 
 /* Tree */
 .tree { flex: 1; min-height: 0; display: flex; position: relative; }
-.stage { flex: 1; min-width: 0; min-height: 0; position: relative; overflow: hidden; touch-action: none; cursor: grab; user-select: none; }
+/* clip, not just hidden: browsers scroll a hidden area to show a focused card, which shifts the whole tree. */
+.stage { flex: 1; min-width: 0; min-height: 0; position: relative; overflow: hidden; overflow: clip; touch-action: none; cursor: grab; user-select: none; }
 .stage.dragging { cursor: grabbing; }
 .world { position: absolute; inset: 0; transform-origin: 0 0; }
 .world > svg { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
@@ -101,6 +102,10 @@ hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 0; }
 .card small:empty { display: none; }
 /* Long names take two lines, so they're set a little smaller to leave room for the years. */
 .card.long strong { font-size: 13.500px; line-height: 1.05; }
+/* A nickname is a third line, so a long name leaves less room for the portrait. */
+.card .nickname { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.card.long.known .avatar { --size: 66px; }
+.world.tiny .card.long.known .avatar { --size: 122px; }
 .card:hover { border-color: var(--accent); }
 .card.selected, .card.target { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 0 0 5px rgb(var(--glow) / .18); }
 .card.target.refused { border-color: var(--edge); box-shadow: 0 0 0 6px rgb(var(--shade) / .15); }
@@ -131,6 +136,9 @@ hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 0; }
 .ghost-hint { position: absolute; top: calc(100% + 8px); left: 50%; translate: -50%; white-space: nowrap; font-size: 13px; background: var(--notice); color: #fff; border-radius: 12px; padding: 2px 10px; }
 .ghost-hint.refused { background: var(--danger); }
 .add-someone { position: absolute; right: 16px; bottom: 16px; display: flex; align-items: center; gap: 10px; font: inherit; font-weight: 500; text-align: left; line-height: 1.25; color: inherit; background: var(--surface); border: 1px solid transparent; box-shadow: 0 2px 10px rgb(var(--shade) / .12); border-radius: 30px; padding: 6px 20px 6px 6px; cursor: grab; }
+.you { position: absolute; top: 6px; right: 6px; padding: 1px 7px; border-radius: 9px; background: var(--accent); color: var(--on-accent); font-size: 12px; font-weight: 600; line-height: 1.4; }
+.start-view { position: fixed; right: 12px; bottom: 12px; padding: 4px 8px; border: 0; border-radius: 8px; background: none; font: inherit; font-size: 13px; color: var(--muted); cursor: pointer; }
+.start-view:hover { background: var(--surface); color: var(--ink); }
 .add-someone:hover { border-color: var(--accent); }
 .add-someone small { display: block; font-size: 13px; font-weight: 400; color: var(--muted); }
 .add-someone .avatar { --size: 44px; color: var(--accent); }
@@ -170,6 +178,10 @@ hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 0; }
 /* Text you can type over. The negative margin cancels the padding, so it sits exactly where plain text would. */
 .years-note { padding: 6px 12px; border-radius: 10px; background: var(--soft); }
 .editable { display: block; width: calc(100% + 12px); margin: -2px -6px; padding: 2px 6px; border: 0; border-radius: 6px; background: none; font: inherit; color: inherit; text-align: inherit; line-height: inherit; resize: none; overflow: hidden; cursor: text; }
+.name:has(.fit) { display: flex; flex-wrap: wrap; justify-content: center; }
+.fit { display: inline-grid; max-width: 100%; }
+.fit::after { content: attr(data-text) " "; visibility: hidden; padding: 2px 5px; white-space: pre-wrap; overflow-wrap: anywhere; grid-area: 1 / 1; }
+.fit > .editable { grid-area: 1 / 1; width: 100%; min-width: 0; margin: 0; padding: 2px 5px; }
 .editable:hover { background: var(--bg); }
 .editable:focus { outline: none; background: var(--bg); box-shadow: inset 0 -2px var(--accent); }
 .editable::placeholder { color: var(--muted); font-weight: 400; opacity: 1; }
@@ -198,6 +210,9 @@ hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 0; }
 .choices button:hover { color: var(--ink); }
 .choices button[aria-pressed="true"] { background: var(--soft); color: var(--ink); font-weight: 600; }
 .choices button[aria-pressed="true"]:first-child { margin-left: 0; }
+.popup .choices:has(small) { flex-wrap: wrap; }
+.choices button { white-space: nowrap; }
+.choices small { flex-basis: 100%; font-size: 13px; color: var(--muted); }
 .popup .own-gender { flex: 1; width: auto; min-width: 90px; font-size: 14px; margin: 0; }
 .own-gender:not(:placeholder-shown):not(:focus) { background: var(--soft); border-radius: 12px; font-weight: 600; }
 .delete { font: inherit; font-size: 14px; color: var(--danger); background: none; border: 0; padding: 0; margin-top: 16px; cursor: pointer; }
@@ -275,6 +290,12 @@ legend { padding: 0; margin-bottom: 6px; color: var(--muted); }
 .pick input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
 .pick .avatar { --size: 40px; }
 .pick small { display: block; font-size: 13px; color: var(--muted); }
+.who ul { max-height: min(340px, 42dvh); margin: 0 -8px; overflow: auto; overscroll-behavior: contain; list-style: none; }
+.who button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 6px 8px; border: 0; border-radius: 10px; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.who button:hover { background: var(--soft); }
+.who button:focus-visible { outline-offset: -2px; }
+.who .avatar { --size: 40px; }
+.who small { display: block; font-size: 13px; color: var(--muted); }
 .field { display: grid; gap: 4px; min-width: 0; }
 .field > span { font-size: 14px; font-weight: 500; }
 .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }

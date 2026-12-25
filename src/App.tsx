@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { childrenToShare } from './lib/family';
+import { childrenToShare, isBlank, shortName } from './lib/family';
+import { readViewer, saveViewer } from './lib/viewer';
 import { moveOldPhotos, PhotoAccess } from './lib/photos';
 import { openFirst, openRemembered, type State, updateTree, useSharedTree, useStore } from './lib/store';
 import type { Tree } from './types';
@@ -15,6 +16,7 @@ import SaveProblem from './components/SaveProblem';
 import ShareDialog from './components/ShareDialog';
 import { Notice, OpenLink, Start } from './components/Start';
 import TreeScreen from './components/TreeScreen';
+import WhoDialog from './components/WhoDialog';
 
 // Routes: #/ (your tree, or the start screen), #/edit/<code>, #/view/<share token>
 function useRoute() {
@@ -102,7 +104,7 @@ function Editor({ store, tree }: { store: State; tree: Tree }) {
       <SaveProblem store={store} />
       <TreeScreen tree={tree} selected={selected} finds={finds} onSelect={setSelected} canEdit />
       {dialog?.type === 'connect' && person && <ConnectForm tree={tree} me={person} onClose={close} />}
-      {dialog?.type === 'look' && person && <LookDialog person={person} onClose={close} />}
+      {dialog?.type === 'look' && person && <LookDialog tree={tree} person={person} onClose={close} />}
       {dialog?.type === 'children' && <ChildrenDialog tree={tree} couple={dialog.couple} undo={dialog.undo} onClose={close} />}
       {dialog?.type === 'share' && <ShareDialog tree={tree} onClose={close} />}
       {dialog?.type === 'code' && store.code && <CodeDialog code={store.code} onClose={close} />}
@@ -122,6 +124,8 @@ function SharedView({ token }: { token: string | undefined }) {
   const { status, tree, retry } = useSharedTree(token);
   const access = useMemo(() => ({ viewToken: token ?? '' }), [token]);
   const { selected, setSelected, finds, find } = useSelection();
+  const [viewer, setViewer] = useState(() => readViewer(token ?? '')); // who is looking
+  const [asking, setAsking] = useState(viewer === undefined);
   if (status === 'loading') return <Notice title="Opening the tree…" />;
   if (status === 'unreachable') {
     return <Notice title="The tree couldn’t be opened" text="Check your internet and try again."><button className="btn primary" onClick={retry}>Try again</button></Notice>;
@@ -133,6 +137,14 @@ function SharedView({ token }: { token: string | undefined }) {
       </Notice>
     );
   }
+  const people = tree.people.filter(p => !isBlank(p) && !p.died); // anyone who could be looking
+  const me = tree.people.find(p => p.id === viewer); // they may have been removed since
+  function choose(id: string | null) {
+    saveViewer(token ?? '', id);
+    setViewer(id);
+    setAsking(false);
+    setSelected(null);
+  }
   return (
     <PhotoAccess value={access}>
       <header>
@@ -141,7 +153,9 @@ function SharedView({ token }: { token: string | undefined }) {
         {tree.people.length > 0 && <Search tree={tree} onFind={find} />}
         <ModeToggle />
       </header>
-      <TreeScreen tree={tree} selected={selected} finds={finds} onSelect={setSelected} canEdit={false} />
+      <TreeScreen tree={tree} selected={selected} finds={finds} onSelect={setSelected} canEdit={false} viewer={me?.id} />
+      {people.length > 1 && <button className="start-view" onClick={() => setAsking(true)}>Start view: {me ? shortName(me) || 'you' : 'everyone'}</button>}
+      {asking && people.length > 1 && <WhoDialog tree={tree} people={people} onChoose={choose} onClose={() => (viewer === undefined ? choose(null) : setAsking(false))} />}
     </PhotoAccess>
   );
 }

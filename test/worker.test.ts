@@ -112,3 +112,24 @@ test('a chosen look is saved, and a page from before the update can’t erase it
   assert.equal((await put(3, tree.people, 2)).status, 200, 'an up-to-date page can reset it');
   assert.ok(!('look' in (await call('GET', '/tree', code)).body.people[0]));
 });
+
+test('the name order is saved, shared, and safe from pages that don’t know about it', async () => {
+  const code = await create();
+  const put = (version: number, lastFirst: boolean | undefined, format: number) => call('PUT', '/tree', code, { version, format, tree: { ...tree, lastFirst } });
+  assert.equal((await put(1, true, 3)).status, 200);
+  assert.equal((await call('GET', '/tree', code)).body.lastFirst, true);
+  const { shareToken } = (await call('POST', '/share', code)).body;
+  assert.equal((await call('GET', `/view/${shareToken}`)).body.lastFirst, true);
+  assert.equal((await put(2, undefined, 2)).status, 426);
+  assert.equal((await put(2, undefined, 3)).status, 200);
+  assert.ok(!('lastFirst' in (await call('GET', '/tree', code)).body));
+});
+
+test('nicknames are saved, and safe from pages that don’t know about them', async () => {
+  const code = await create();
+  const people = tree.people.map((p, i) => ({ ...p, nickname: i ? '' : ' Wally, Pop ' }));
+  assert.equal((await call('PUT', '/tree', code, { version: 1, format: 3, tree: { ...tree, people } })).status, 200);
+  const saved = (await call('GET', '/tree', code)).body.people;
+  assert.deepEqual([saved[0].nickname, 'nickname' in saved[1]], ['Wally, Pop', false]);
+  assert.equal((await call('PUT', '/tree', code, { version: 2, format: 2, tree })).status, 426);
+});

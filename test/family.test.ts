@@ -5,7 +5,7 @@ import type { FamilyData, Role } from '../src/types';
 import * as F from '../src/lib/family';
 import { layoutTree } from '../src/lib/layout';
 import { fit } from '../src/lib/camera';
-import { focusBox, handlesFor, targetAt } from '../src/lib/placement';
+import { familyBox, focusBox, handlesFor, targetAt } from '../src/lib/placement';
 import { sampleTree } from './sampleFamily';
 
 const sample = () => sampleTree();
@@ -97,8 +97,6 @@ test('new relatives start blank, and a missing parent is shared by siblings', ()
   const dad = F.addRelative(t, me, 'parent', {}).id;
   assert.deepEqual(F.parentsOf(t, sis).sort(), [mum, dad].sort());
   assert.deepEqual(F.partnersOf(t, mum), [dad]);
-  assert.deepEqual(F.splitName('Mary Ann Hale'), { first: 'Mary Ann', last: 'Hale' });
-  assert.deepEqual(F.splitName(' Leo '), { first: 'Leo', last: '' });
 });
 
 test('spots around a card match what is possible', () => {
@@ -346,4 +344,30 @@ test('partners from two generations of one family don’t stretch the tree', () 
   assert.deepEqual([g[ann], g[dan], g[kid], g[baby]], [0, 0, 1, 2]);
   assertNoOverlap(t);
   assertLinesClear(t);
+});
+
+test('names can be written surname first, and are found in any order', () => {
+  const p = { ...sample().people[0], first: 'Van An', last: 'Tran' };
+  assert.deepEqual([F.fullName(p, {}), F.fullName(p, { lastFirst: true })], ['Van An Tran', 'Tran Van An']);
+  assert.ok(F.matchesName(p, 'tran an') && F.matchesName(p, 'an tran') && !F.matchesName(p, 'an hale'));
+});
+
+test('a viewer starts with their parents, siblings, partner and children in view', () => {
+  const t = sample(), layout = layoutTree(t), { pos, H } = layout, box = familyBox(t, layout, 'anna');
+  for (const id of ['anna', 'thomas', 'sofia', 'ben', 'chris', 'nora', 'theo']) {
+    assert.ok(pos[id].x > box.left && pos[id].x < box.right && pos[id].y >= box.top && pos[id].y + H <= box.bottom, id);
+  }
+  for (const stage of [{ width: 1300, height: 760 }, { width: 390, height: 680 }]) {
+    const cam = fit(stage, box);
+    assert.ok(cam.x + box.left * cam.k >= 0 && cam.x + box.right * cam.k <= stage.width);
+    assert.ok(cam.y + box.top * cam.k >= 0 && cam.y + box.bottom * cam.k <= stage.height);
+  }
+  assert.ok(pos.walter.y < box.top && box.right - box.left < layout.bounds.right - layout.bounds.left);
+  assert.ok(F.matchesName(F.person(t, 'anna'), 'hale an') && F.matchesName(F.person(t, 'anna'), 'ANNA h') && !F.matchesName(F.person(t, 'anna'), 'ben'));
+});
+
+test('people can be found by nickname', () => {
+  const p = { ...sample().people[0], nickname: 'Wally, Pop' };
+  assert.ok(F.matchesName(p, 'pop') && F.matchesName(p, 'wal'));
+  assert.deepEqual([F.nicknameOf(p), F.nicknameOf(sample().people[0])], ['“Wally”', '']);
 });

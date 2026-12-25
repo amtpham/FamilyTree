@@ -1,8 +1,8 @@
 import { type CSSProperties, type MouseEvent, type PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { type Camera, clamp, COMFORTABLE, fit, frame, roomBeside, type Size, zoomAt } from '../lib/camera';
-import { addPerson, addRelative, arrangeSiblings, displayName, findPerson, fullName, isBlank, lifespan, movePerson, parentsOf, partnersOf, siblingsOf } from '../lib/family';
+import { addPerson, addRelative, arrangeSiblings, displayName, findPerson, fullName, isBlank, lifespan, movePerson, nicknameOf, parentsOf, partnersOf, siblingsOf } from '../lib/family';
 import { type Layout, layoutTree } from '../lib/layout';
-import { focusBox, handleScale, handlesFor, SPOT_LABEL, type Spot, type Target, targetAt } from '../lib/placement';
+import { familyBox, focusBox, handleScale, handlesFor, SPOT_LABEL, type Spot, type Target, targetAt } from '../lib/placement';
 import type { Tree } from '../types';
 import { errorText, useUi } from '../ui';
 import { Avatar } from './Photos';
@@ -14,6 +14,7 @@ interface Props {
   finds: number; // goes up each time someone is looked up by search
   onSelect: (id: string | null) => void;
   canEdit: boolean;
+  viewer?: string | null; // who is looking, if they said: the tree opens on their family
 }
 
 // Someone being dragged into place. A null id means a new person.
@@ -23,7 +24,7 @@ interface Drag { active: boolean; moved: boolean; px: number; py: number; x: num
 const GLIDE_MS = 380;
 const sizeOf = (el: HTMLElement): Size => ({ width: el.clientWidth, height: el.clientHeight });
 
-export default function TreeScreen({ tree, selected, finds, onSelect, canEdit }: Props) {
+export default function TreeScreen({ tree, selected, finds, onSelect, canEdit, viewer = null }: Props) {
   const ui = useUi();
   const stageRef = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
@@ -38,6 +39,9 @@ export default function TreeScreen({ tree, selected, finds, onSelect, canEdit }:
   const { pos, generation, W, H, bounds, paths, looseAt } = layout;
   const isEmpty = tree.people.length === 0;
   const only = tree.people.length === 1 ? tree.people[0].id : null;
+
+  // Where the tree opens: the viewer's own family, or everyone.
+  const opening = () => fit(sizeOf(stageRef.current!), viewer && pos[viewer] ? familyBox(tree, layout, viewer) : bounds);
 
   // Zooms in first if the cards are too small to read.
   function bring(cam: Camera, id: string, withPopup: boolean): Camera {
@@ -67,12 +71,21 @@ export default function TreeScreen({ tree, selected, finds, onSelect, canEdit }:
     moved.current = null;
     setCamera(cam => {
       let next = cam;
-      if (!cam || !before || before.isEmpty) next = fit(sizeOf(stageRef.current!), bounds);
+      if (!cam || !before || before.isEmpty) next = opening();
       else next = { ...cam, x: cam.x + dx * cam.k, y: cam.y + dy * cam.k };
       return next && refocus ? bring(next, selected!, true) : next;
     });
     if (before) setGlide(n => n + 1);
   }, [layout, selected, finds, isEmpty]);
+
+  // Said who they are, or changed it.
+  const lastViewer = useRef(viewer);
+  useEffect(() => {
+    if (lastViewer.current === viewer) return;
+    lastViewer.current = viewer;
+    setGlide(n => n + 1);
+    setCamera(opening());
+  });
 
   useEffect(() => {
     if (!glide) return;
@@ -95,8 +108,8 @@ export default function TreeScreen({ tree, selected, finds, onSelect, canEdit }:
 
   useEffect(() => {
     const refit = () => {
-      const whole = fit(sizeOf(stageRef.current!), bounds);
-      setCamera(selected && pos[selected] ? bring(whole, selected, true) : whole);
+      const start = opening();
+      setCamera(selected && pos[selected] ? bring(start, selected, true) : start);
     };
     window.addEventListener('resize', refit);
     return () => window.removeEventListener('resize', refit);
@@ -114,7 +127,7 @@ export default function TreeScreen({ tree, selected, finds, onSelect, canEdit }:
     try {
       let added = { id: '', isNew: true, parentOf: [] as string[] };
       ui.changeWithUndo(t => { added = addRelative(t, id, spot, { otherParentId }); }, () => (
-        !added.isNew ? `${displayName(findPerson(tree, added.id)!)} is now ${added.parentOf[0]}’s parent` :
+        !added.isNew ? `${displayName(findPerson(tree, added.id)!, tree)} is now ${added.parentOf[0]}’s parent` :
         spot === 'parent' && added.parentOf.length > 1 ? `Parent added for ${added.parentOf.join(' and ')}` : `${SPOT_LABEL[spot]} added`));
       onSelect(added.id);
     } catch (err) { ui.notify(errorText(err)); }
@@ -125,7 +138,7 @@ export default function TreeScreen({ tree, selected, finds, onSelect, canEdit }:
     const across = (a: string, b: string) => pos[a].x - pos[b].x;
     const was = [id, ...siblingsOf(tree, id)].sort(across), order = was.filter(s => s !== id);
     order.splice(order.indexOf(targetId) + (spot === 'after' ? 1 : 0), 0, id);
-    const name = displayName(findPerson(tree, id)!);
+    const name = displayName(findPerson(tree, id)!, tree);
     if (order.join() === was.join()) throw new Error(`${name} is already here`);
     arrangeSiblings(t, order);
     // Couples sit between both their families, which can outweigh the order asked for.
@@ -134,7 +147,7 @@ export default function TreeScreen({ tree, selected, finds, onSelect, canEdit }:
   }
   function move(id: string, target: Target) {
     moved.current = id;
-    try { ui.changeWithUndo(t => applyMove(t, id, target), () => `${displayName(findPerson(tree, id)!)} moved`); }
+    try { ui.changeWithUndo(t => applyMove(t, id, target), () => `${displayName(findPerson(tree, id)!, tree)} moved`); }
     catch (err) { moved.current = null; ui.notify(errorText(err)); }
   }
   // Where the carried person would land, and why not if they can't.
@@ -269,15 +282,16 @@ export default function TreeScreen({ tree, selected, finds, onSelect, canEdit }:
           </svg>
           {looseAt && <p className="loose" style={{ transform: `translate(${looseAt.x}px, ${looseAt.y}px)` }}>Not connected yet</p>}
           {tree.people.map(p => {
-            const classes = ['card', isBlank(p) && 'blank', fullName(p).length > 14 && 'long', p.id === selected && 'selected', p.id === target?.id && (carry?.problem ? 'target refused' : 'target'), p.id === carry?.id && 'lifted'];
+            const classes = ['card', isBlank(p) && 'blank', fullName(p, tree).length > 14 && 'long', nicknameOf(p) && 'known', p.id === selected && 'selected', p.id === target?.id && (carry?.problem ? 'target refused' : 'target'), p.id === carry?.id && 'lifted'];
             return (
               <div key={p.id} className="slot" style={{ width: W, height: H, transform: `translate(${pos[p.id].x - W / 2}px, ${pos[p.id].y}px)` }}>
-                <button className={classes.filter(Boolean).join(' ')} aria-pressed={p.id === selected} aria-label={[displayName(p), lifespan(p)].filter(Boolean).join(', ')}
+                <button className={classes.filter(Boolean).join(' ')} aria-pressed={p.id === selected} aria-label={[displayName(p, tree), nicknameOf(p), lifespan(p)].filter(Boolean).join(', ')}
                   data-person={p.id} style={{ '--ring': ringColor(p.id) } as CSSProperties}
                   onClick={() => onSelect(p.id)}
                   onFocus={e => { if (e.target.matches(':focus-visible')) setCamera(c => c && bring(c, p.id, false)); }}>
                   <Avatar person={p} />
-                  <span className="card-text"><strong>{fullName(p)}</strong><small>{lifespan(p)}</small></span>
+                  <span className="card-text"><strong>{fullName(p, tree)}</strong><small className="nickname">{nicknameOf(p)}</small><small>{lifespan(p)}</small></span>
+                  {p.id === viewer && <span className="you">You</span>}
                 </button>
               </div>
             );
@@ -285,7 +299,7 @@ export default function TreeScreen({ tree, selected, finds, onSelect, canEdit }:
           {handlesOn && camera && handlesFor(tree, layout, handlesOn, camera.k).map(h => (
             <button key={handlesOn + h.key} className="handle"
               style={{ left: h.x, top: h.y }} title={`Add ${SPOT_LABEL[h.spot].toLowerCase()}`}
-              aria-label={`Add ${SPOT_LABEL[h.spot].toLowerCase()}${h.otherParentId ? ` with ${displayName(findPerson(tree, h.otherParentId)!)}` : ''}`}
+              aria-label={`Add ${SPOT_LABEL[h.spot].toLowerCase()}${h.otherParentId ? ` with ${displayName(findPerson(tree, h.otherParentId)!, tree)}` : ''}`}
               onClick={() => place(handlesOn, h.spot, h.otherParentId)}>
               <Plus />{SPOT_LABEL[h.spot]}
             </button>
@@ -336,7 +350,7 @@ export default function TreeScreen({ tree, selected, finds, onSelect, canEdit }:
 
 // What dropping someone here will do, in words.
 function describe(tree: Tree, carried: string | null, { id, spot, otherParentId }: Target) {
-  const name = (who: string) => displayName(findPerson(tree, who)!);
+  const name = (who: string) => displayName(findPerson(tree, who)!, tree);
   if (spot === 'before') return `Left of ${name(id)}`;
   if (spot === 'after') return `Right of ${name(id)}`;
   const leaves = carried && parentsOf(tree, carried).length > 0 && (spot === 'child' || spot === 'sibling' && parentsOf(tree, id).length > 0);

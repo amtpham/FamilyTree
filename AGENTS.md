@@ -34,6 +34,13 @@ It's a side project: everything should run on **free plans**. It runs on Cloudfl
 - Unlikely years get a gentle note in the editor's profile popup, never a block.
 - Changes are undoable from a message instead of asking for confirmation.
 
+**Names**
+- A name is two fields, given names and surname, typed separately. **Never split or guess a name**: one box with guessing, and a middle name field, were both tried and rejected as too many assumptions. Neither part is required.
+- The surname can be shown first or last (no comma). It's one setting for the whole tree, saved with it (`lastFirst`), so shared links follow it too. It's in the profile's More options.
+- A nickname is optional (`nickname`, several separated by commas). The profile shows it as "Known as"; the card shows the first one in quotes under the name; search and the viewer's "Which one is you?" find people by it.
+- Search takes words in any order.
+- Trees from before the two fields had their last word saved as the surname. They aren't changed; people correct them by hand.
+
 **Gender**
 - Be inclusive. People can pick Female or Male, or type any gender. What they type is kept and shown (`genderLabel`), and counts as nonbinary everywhere else (`gender`). `readGender()` in `treeData.ts` is the only place that decides this.
 - Nonbinary people get neutral family words (parent, child, sibling). Choosing a relationship never overwrites a gender already set.
@@ -62,9 +69,10 @@ It's a side project: everything should run on **free plans**. It runs on Cloudfl
 
 **Reading the tree**
 - Cards are upright, portrait above name, because trees run out of width before height. Faces and names come first.
-- The tree always opens showing everyone, on every screen size. Opening zoomed in on one family was rejected: it looks like a random spot. Zooming out hides the years and enlarges names, then shows faces only.
+- The tree always opens showing everyone, on every screen size. Opening zoomed in on one family was rejected: it looks like a random spot. The one exception is a shared link where the viewer has said who they are. Zooming out hides the years and enlarges names, then shows faces only.
 - The + buttons are quiet, always labelled, and never cover a card or each other. A test covers this.
 - Brothers and sisters are always level, and parents one row above, however many generations each side has. Only a marriage across generations may bend this; the cards then spread apart so no line runs behind one. Tests cover both.
+- The first time someone opens a shared link, it asks which person they are, or whether to show everyone. It then opens on their parents, siblings, partner and children, with a "You" mark. It's never asked again; a quiet "Start view" in the corner changes it. The answer stays in their browser and is never sent anywhere.
 - People who aren't connected yet stand beside the tree.
 - A profile shows years as two fields side by side, like "1988 – present". A blank second field means the person is living.
 
@@ -97,7 +105,7 @@ In a new Git worktree, run `npm install` first. Browser data belongs to the addr
 
 `npm run dev` also runs the Worker, with a local database in `.wrangler/`. **Every push to `main` goes live**: Cloudflare Workers Builds runs `npm run deploy`, and a failed step leaves the current site up. Keep unfinished work on a branch. The GitHub repo is public. Don't add `preview_database_id` to `wrangler.jsonc`: the Vite plugin deploys with it in place of the real database.
 
-React and TypeScript (strict) with Vite. `localStorage` holds only the tree's code. Photos and trees from before the backend are copied to the server when opened, and stay in the browser as a backup.
+React and TypeScript (strict) with Vite. `localStorage` holds the tree's code and small preferences, such as light or dark and who a viewer is. Photos and trees from before the backend are copied to the server when opened, and stay in the browser as a backup.
 
 Wrangler and its Vite plugin are pinned to versions that run on Node 22.14; newer ones need 22.19.
 

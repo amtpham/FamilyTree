@@ -1,10 +1,7 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
-import { displayName, lifespan } from '../lib/family';
+import { displayName, lifespan, matchesName, nicknameOf } from '../lib/family';
 import type { Tree } from '../types';
 import { Avatar } from './Photos';
-
-// Ignores case and accents, so "jose" finds "José".
-const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
 
 // Finds someone by name. With nothing typed it lists everyone, so it can also be browsed.
 export default function Search({ tree, onFind }: { tree: Tree; onFind: (personId: string) => void }) {
@@ -13,8 +10,8 @@ export default function Search({ tree, onFind }: { tree: Tree; onFind: (personId
   const [active, setActive] = useState(0);
   const list = useRef<HTMLUListElement>(null);
   const matches = tree.people
-    .filter(p => plain(displayName(p)).includes(plain(query)))
-    .sort((a, b) => displayName(a).localeCompare(displayName(b)));
+    .filter(p => matchesName(p, query))
+    .sort((a, b) => displayName(a, tree).localeCompare(displayName(b, tree)));
 
   useEffect(() => { list.current?.children[active]?.scrollIntoView({ block: 'nearest' }); }, [active, open]);
 
@@ -48,7 +45,7 @@ export default function Search({ tree, onFind }: { tree: Tree; onFind: (personId
               <li key={p.id} id={`result-${p.id}`} role="option" aria-selected={i === active}
                 onMouseMove={() => setActive(i)} onClick={() => pick(p.id)}>
                 <Avatar person={p} />
-                <span><strong>{displayName(p)}</strong><small>{lifespan(p)}</small></span>
+                <span><strong>{displayName(p, tree)}</strong><small>{[nicknameOf(p), lifespan(p)].filter(Boolean).join(' · ')}</small></span>
               </li>
             ))}
           </ul>
