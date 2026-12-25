@@ -46,7 +46,10 @@ It's a side project: everything should run on **free plans**. It runs on Cloudfl
 - Nonbinary people get neutral family words (parent, child, sibling). Choosing a relationship never overwrites a gender already set.
 
 **Codes and saving**
-- "Start a tree" opens the editor at once. The code is made for the user, never chosen, because it's the only thing protecting the tree.
+- "Start a tree" opens the editor at once. The code is made for the user, so a tree is protected from the start.
+- People can replace the code with a **custom code** ("halefamily") and an optional password, in the code dialog, because random ones are hard to pass on. A tree only ever has one code: keeping the original as a master key was tried and rejected as repetitive. So a forgotten password can't be recovered, except from a device where the tree is still open. Capitals, spaces and accents don't matter.
+  - Custom codes are guessable, so a device swaps one for a random key at `/api/open`, where guesses are limited per visitor and per code. Never accept a custom code directly on other routes. The database keeps only a hash of the key.
+  - Passwords are stretched in the browser (`passwordKey`), since the Worker has only 10 ms, and are never sent or stored.
 - The device remembers its tree. The header asks people to save the code until they've copied it. A lost code can't be recovered.
 - Edit links (`#/edit/<code>`) and view links (`#<10 characters>`) are separate, and a view link can never edit. View links were 32 characters (`#/view/<token>`) at first; those must keep working.
 - Shared links show everything, including details of living people. The start screen and share dialog say so instead; keep those notices.
@@ -108,7 +111,7 @@ npm run deploy     # tests, builds, updates the live databases, then publishes
 
 In a new Git worktree, run `npm install` first. Browser data belongs to the address **and port**, so a second dev server starts with no tree.
 
-`npm run dev` also runs the Worker, with a local database in `.wrangler/`. **Every push to `main` goes live**: Cloudflare Workers Builds runs `npm run deploy`, and a failed step leaves the current site up. Keep unfinished work on a branch. The GitHub repo is public. Don't add `preview_database_id` to `wrangler.jsonc`: the Vite plugin deploys with it in place of the real database.
+`npm run dev` also runs the Worker, with a local database in `.wrangler/`. **Every push to `main` goes live**: Cloudflare Workers Builds runs `npm run deploy`, and a failed step leaves the current site up. Keep unfinished work on a local branch: pushing any other branch to GitHub starts a second build, which fails. The GitHub repo is public. Don't add `preview_database_id` to `wrangler.jsonc`: the Vite plugin deploys with it in place of the real database.
 
 React and TypeScript (strict) with Vite. `localStorage` holds the tree's code and small preferences, such as light or dark and who a viewer is. Photos and trees from before the backend are copied to the server when opened, and stay in the browser as a backup.
 

@@ -1,16 +1,17 @@
 // The API. Page files are served by Cloudflare; only /api/* reaches this code.
 // Editing needs the tree's code, sent as "Authorization: Bearer <code>". View tokens only ever read.
-import { newViewCode, readCode } from '../src/lib/code';
+// A custom code is exchanged for a key first (POST /api/open), so that guesses can be counted. The key is then sent
+// in place of a code.
+import { isCustomKey, newViewCode, readCode, readCustomCode, toHex } from '../src/lib/code';
 import { cleanTree, FORMAT, formatNeeded, MAX_BYTES } from '../src/lib/treeData';
 import type { SavedTree } from '../src/types';
 import { addPhoto, deleteUnused, getPhoto, listPhotos, markUnused } from './photos';
 import { type Env, Problem, reply } from './shared';
 
-interface Row { id: string; view_token: string | null; short_view: string | null; name: string; data: string; version: number }
+interface Row { id: string; view_token: string | null; short_view: string | null; name: string; data: string; version: number; custom_code: string | null; custom_password: number }
 
-const hex = (bytes: Uint8Array) => [...bytes].map(b => b.toString(16).padStart(2, '0')).join('');
 // A plain hash is enough because codes are long and random, unlike passwords.
-const hash = async (code: string) => hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(code))));
+const hash = async (code: string) => toHex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(code)));
 
 async function readBody(request: Request): Promise<Record<string, unknown>> {
   const tooBig = () => new Problem(413, 'This tree is too big to save.');
@@ -33,11 +34,23 @@ function codeHash(code: unknown) {
   return hash(read);
 }
 
+const customOf = (row: Row) => (row.custom_code ? { code: row.custom_code, password: row.custom_password === 1 } : null);
+// The key for a custom code. It changes whenever the code or its password is set again, which shuts out earlier devices.
+const customKey = (salt: string, code: string, password: string) => hash(['custom', salt, code, password].join(' '));
+function readCustom(body: Record<string, unknown>) {
+  const code = typeof body.code === 'string' ? readCustomCode(body.code) : null;
+  const password = body.password ?? '';
+  if (!code) throw new Problem(400, 'A custom code needs 6 to 40 letters or numbers.');
+  if (typeof password !== 'string' || (password && !isCustomKey(password))) throw new Problem(400, 'That request couldn’t be read.');
+  return { code, password };
+}
+
 const saved = (row: Row): SavedTree => ({ name: row.name, ...JSON.parse(row.data), shareToken: row.short_view ?? row.view_token, version: row.version });
 
 async function treeFor(request: Request, env: Env): Promise<Row> {
-  const code = readCode(request.headers.get('Authorization')?.replace(/^Bearer /, '') ?? '');
-  const row = code && await env.DB.prepare('SELECT id, view_token, short_view, name, data, version FROM trees WHERE edit_code_hash = ?')
+  const sent = request.headers.get('Authorization')?.replace(/^Bearer /, '') ?? '';
+  const code = isCustomKey(sent) ? sent : readCode(sent);
+  const row = code && await env.DB.prepare('SELECT id, view_token, short_view, name, data, version, custom_code, custom_password FROM trees WHERE edit_code_hash = ?')
     .bind(await hash(code)).first<Row>();
   if (!row) throw new Problem(404, 'No tree uses that code. Check it and try again.');
   return row;
@@ -60,6 +73,28 @@ async function route(request: Request, env: Env): Promise<Response> {
     return reply({ version: 1 }, 201);
   }
 
+  if (action === 'POST /api/open') {
+    const { code, password } = readCustom(await readBody(request));
+    // Also counted per code, so that sharing the guessing out between many visitors doesn't help.
+    for (const key of [visitor, `code ${code}`]) if (!(await env.GUESSES.limit({ key })).success) throw slowDown();
+    const row = await env.DB.prepare('SELECT custom_salt, custom_password, edit_code_hash FROM trees WHERE custom_code = ?')
+      .bind(code).first<{ custom_salt: string; custom_password: number; edit_code_hash: string }>();
+    if (!row) throw new Problem(404, 'No tree uses that code. Check it and try again.');
+    if (row.custom_password && !password) throw new Problem(401, 'This tree also needs its password.');
+    const key = await customKey(row.custom_salt, code, row.custom_password ? password : '');
+    if (await hash(key) !== row.edit_code_hash) throw new Problem(403, 'That password isn’t right. Try again.');
+    return reply({ key });
+  }
+  if (action === 'POST /api/custom') {
+    if (!(await env.GUESSES.limit({ key: visitor })).success) throw slowDown();
+    const { id } = await treeFor(request, env);
+    const { code, password } = readCustom(await readBody(request)), salt = crypto.randomUUID(), key = await customKey(salt, code, password);
+    const result = await env.DB.prepare('UPDATE OR IGNORE trees SET edit_code_hash = ?, custom_code = ?, custom_password = ?, custom_salt = ? WHERE id = ?')
+      .bind(await hash(key), code, password ? 1 : 0, salt, id).run();
+    if (!result.meta.changes) throw new Problem(409, 'Another tree uses that code. Try a different one.');
+    return reply({ key, custom: { code, password: Boolean(password) } });
+  }
+
   const view = pathname.match(/^\/api\/view\/([0-9a-z]+)(?:\/photos\/([a-z0-9]+))?$/);
   if (view?.[2] && request.method === 'GET') {
     const row = await env.DB.prepare('SELECT id FROM trees WHERE view_token = ?1 OR short_view = ?1').bind(view[1]).first<{ id: string }>();
@@ -72,7 +107,10 @@ async function route(request: Request, env: Env): Promise<Response> {
     return reply(saved(row));
   }
 
-  if (action === 'GET /api/tree') return reply(saved(await treeFor(request, env)));
+  if (action === 'GET /api/tree') {
+    const row = await treeFor(request, env);
+    return reply({ ...saved(row), custom: customOf(row) });
+  }
 
   if (action === 'PUT /api/tree') {
     const { id, data } = await treeFor(request, env);
@@ -117,7 +155,7 @@ async function route(request: Request, env: Env): Promise<Response> {
   if (action === 'POST /api/code') {
     const { id } = await treeFor(request, env);
     const next = await codeHash((await readBody(request)).code);
-    const result = await env.DB.prepare('UPDATE OR IGNORE trees SET edit_code_hash = ? WHERE id = ?').bind(next, id).run();
+    const result = await env.DB.prepare('UPDATE OR IGNORE trees SET edit_code_hash = ?, custom_code = NULL, custom_password = 0, custom_salt = NULL WHERE id = ?').bind(next, id).run();
     if (!result.meta.changes) throw new Problem(400, 'That code can’t be used. Try again.');
     return reply({});
   }

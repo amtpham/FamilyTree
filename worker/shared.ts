@@ -4,6 +4,7 @@ export interface Env {
   REQUESTS: RateLimit;
   NEW_TREES: RateLimit;
   UPLOADS: RateLimit;
+  GUESSES: RateLimit;
 }
 
 // An error whose message is meant for the user.

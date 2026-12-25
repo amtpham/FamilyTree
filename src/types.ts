@@ -47,6 +47,12 @@ export interface TreeContent extends FamilyData {
 }
 export interface Tree extends TreeContent {
   shareToken: string | null; // null while sharing is off
+  custom?: CustomCode | null; // null if the code is a random one. Only sent to editors.
+}
+// A code someone made up for their tree.
+export interface CustomCode {
+  code: string;
+  password: boolean; // whether it needs one
 }
 // As the server sends it. `version` goes up with every save, which is how clashing edits are noticed.
 export interface SavedTree extends Tree {

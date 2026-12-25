@@ -133,7 +133,7 @@ function Editor({ store, tree }: { store: State; tree: Tree }) {
       {dialog?.type === 'look' && person && <LookDialog tree={tree} person={person} onClose={close} />}
       {dialog?.type === 'children' && <ChildrenDialog tree={tree} couple={dialog.couple} undo={dialog.undo} onClose={close} />}
       {dialog?.type === 'share' && <ShareDialog tree={tree} onClose={close} />}
-      {dialog?.type === 'code' && store.code && <CodeDialog code={store.code} onClose={close} />}
+      {dialog?.type === 'code' && store.code && <CodeDialog code={store.code} custom={tree.custom ?? null} onClose={close} />}
       <div className="toast-area" role="status">
         {toast && (
           <div className="toast">

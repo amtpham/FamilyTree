@@ -3,11 +3,12 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { Person, SavedTree, Tree } from '../types';
 import * as api from './api';
-import { newCode, readCode } from './code';
+import { isCustomKey, newCode, PASSWORD_MIN, passwordKey, readCode, readCustomCode } from './code';
 import { addPerson } from './family';
 import { cleanTree, readGender } from './treeData';
 
 const CODE = 'family-tree-code'; // the tree this device opens
+const CUSTOM = 'family-tree-code-custom'; // the custom code that CODE is the key for, if it is one
 const NEXT = 'family-tree-code-next'; // a replacement code, until the server confirms it
 const NOTED = 'family-tree-code-noted'; // the code that has been copied somewhere safe
 const OLD_DATA = 'family-tree-prototype-v1'; // from before there was a server
@@ -19,7 +20,7 @@ const RETRY_DELAY = 5000;
 export type SaveState = 'saved' | 'saving' | 'offline' | 'conflict' | 'lost' | 'refused';
 export interface State {
   status: 'start' | 'loading' | 'unreachable' | 'ready';
-  code: string | null; // null until a tree is open
+  code: string | null; // null until a tree is open. With a custom code, it's the key that gave us.
   tree: Tree | null;
   save: SaveState;
   message: string; // why the last open or save failed
@@ -54,8 +55,8 @@ export const useStore = () => useSyncExternalStore(subscribe, () => state);
 
 // Fills in fields added since a tree was saved. When saved data changes shape, extend this.
 const BLANK: Omit<Person, 'id'> = { first: '', last: '', gender: '', genderLabel: '', born: null, died: null, birthplace: '', residence: '', occupation: '', bio: '', photos: [] };
-function upgrade({ name, people, links, shareToken, lastFirst }: Tree): Tree {
-  return { name, people: people.map(p => ({ ...BLANK, ...p, ...readGender(p.gender ?? '', p.genderLabel ?? '') })), links, shareToken, ...(lastFirst && { lastFirst }) };
+function upgrade({ name, people, links, shareToken, custom, lastFirst }: Tree): Tree {
+  return { name, people: people.map(p => ({ ...BLANK, ...p, ...readGender(p.gender ?? '', p.genderLabel ?? '') })), links, shareToken, ...(custom && { custom }), ...(lastFirst && { lastFirst }) };
 }
 
 // ---- Opening and closing
@@ -65,18 +66,23 @@ function show(code: string, tree: Tree, treeVersion: number) {
   version = treeVersion;
   dirty = false;
   loads++;
-  set({ status: 'ready', code, tree, save: 'saved', message: '', codeNoted: storage.get(NOTED) === code });
+  set({ status: 'ready', code, tree, save: 'saved', message: '', codeNoted: isCustomKey(code) || storage.get(NOTED) === code });
 }
-function remember(code: string) {
+function remember(code: string, custom?: string) {
   storage.set(CODE, code);
   storage.remove(NEXT);
+  if (custom) storage.set(CUSTOM, custom); else storage.remove(CUSTOM);
 }
 
-export const rememberedCode = () => storage.get(CODE);
+// The code to type to get back to this device's tree.
+export const rememberedCode = () => {
+  const code = storage.get(CODE);
+  return code && isCustomKey(code) ? storage.get(CUSTOM) : code;
+};
 
 // Opens the tree this device used last. Also the "Try again" action.
 export async function openRemembered() {
-  const code = rememberedCode();
+  const code = storage.get(CODE);
   const session = state.session + 1;
   if (!code) return set({ status: 'start', session });
   set({ status: 'loading', session, message: '' });
@@ -90,7 +96,7 @@ export async function openRemembered() {
       tree = await api.loadTree(used = next);
     }
     if (state.session !== session) return;
-    remember(used);
+    remember(used, isCustomKey(used) ? storage.get(CUSTOM) ?? undefined : undefined);
     show(used, upgrade(tree), tree.version);
   } catch (err) {
     if (state.session !== session) return;
@@ -103,13 +109,24 @@ export function openFirst() {
   if (state.session === 0) openRemembered();
 }
 
+// Thrown when the code is right but its password is still missing.
+export const needsPassword = (err: unknown) => err instanceof api.ApiError && err.status === 401;
+
 // Throws a message for the user if the code is wrong.
-export async function openTree(text: string) {
-  const code = readCode(text);
-  if (!code) throw new Error('Codes have 12 letters and numbers, like K7QM-4XRT-9WBD.');
+export async function openTree(text: string, password = '') {
+  const original = readCode(text), custom = readCustomCode(text);
+  if (!original && !custom) throw new Error('Check the code. It’s 12 letters and numbers, like K7QM-4XRT-9WBD, unless someone made their own.');
   if (state.save !== 'lost') await saveNow(); // an edit link can be opened over a tree that's in use
-  const tree = await api.loadTree(code);
-  remember(code);
+  let code = original ?? '', tree: SavedTree | undefined;
+  if (original) {
+    // A custom code can happen to look like an original one.
+    tree = await api.loadTree(original).catch(err => { if (err instanceof api.ApiError && err.status === 404) return undefined; throw err; });
+  }
+  if (!tree) {
+    ({ key: code } = await api.openCustom(custom!, password ? await passwordKey(password, custom!) : undefined));
+    tree = await api.loadTree(code);
+  }
+  remember(code, isCustomKey(code) ? custom! : undefined);
   set({ session: state.session + 1 });
   show(code, upgrade(tree), tree.version);
 }
@@ -147,7 +164,7 @@ export async function startFromEarlier() {
 // Closes the tree and forgets its code on this device.
 export async function closeTree({ discard = false } = {}) {
   if (!discard) await saveNow();
-  if (state.code && storage.get(CODE) === state.code) { storage.remove(CODE); storage.remove(NEXT); }
+  if (state.code && storage.get(CODE) === state.code) { storage.remove(CODE); storage.remove(NEXT); storage.remove(CUSTOM); }
   clearTimeout(timer);
   dirty = false;
   set({ status: 'start', code: null, tree: null, save: 'saved', message: '', session: state.session + 1 });
@@ -241,7 +258,9 @@ async function refresh() {
   if (state.session !== session || state.code !== code || dirty || busy) return;
   if (theirs instanceof api.ApiError) { if (theirs.status === 404) set({ save: 'lost' }); }
   else if (theirs.version > version) show(code, upgrade(theirs), theirs.version);
-  else if (theirs.version === version && theirs.shareToken !== state.tree!.shareToken) set({ tree: { ...state.tree!, shareToken: theirs.shareToken } });
+  else if (theirs.version === version && (theirs.shareToken !== state.tree!.shareToken || JSON.stringify(theirs.custom ?? null) !== JSON.stringify(state.tree!.custom ?? null))) {
+    set({ tree: { ...state.tree!, shareToken: theirs.shareToken, custom: theirs.custom } });
+  }
 }
 
 // ---- Codes and sharing
@@ -257,7 +276,7 @@ export async function replaceCode() {
     await api.changeCode(code, next);
     if (state.session !== session) return;
     remember(next);
-    set({ code: next, codeNoted: false });
+    set({ code: next, codeNoted: false, tree: state.tree && { ...state.tree, custom: null } });
   } finally {
     busy = false;
     if (dirty) schedule(SAVE_DELAY);
@@ -266,6 +285,28 @@ export async function replaceCode() {
 export function noteCode() {
   if (state.code) storage.set(NOTED, state.code);
   set({ codeNoted: true });
+}
+
+// Replaces the tree's code with one someone made up. As with a new random code, the old one stops working everywhere.
+// If the reply gets lost, this device asks for the new code the next time it's opened.
+export async function setCustomCode(text: string, password: string) {
+  const custom = readCustomCode(text);
+  if (!custom) throw new Error('Use 6 to 40 letters or numbers.');
+  if (password && password.length < PASSWORD_MIN) throw new Error(`Passwords need at least ${PASSWORD_MIN} characters.`);
+  const stretched = password ? await passwordKey(password, custom) : undefined;
+  await saveNow();
+  const { code, session } = state;
+  if (!code) return;
+  busy = true;
+  try {
+    const made = await api.setCustom(code, { code: custom, password: stretched });
+    if (state.session !== session || !state.tree) return;
+    remember(made.key, custom);
+    set({ code: made.key, codeNoted: true, tree: { ...state.tree, custom: made.custom } });
+  } finally {
+    busy = false;
+    if (dirty) schedule(SAVE_DELAY);
+  }
 }
 
 export async function setSharing(on: boolean) {

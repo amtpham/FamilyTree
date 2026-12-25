@@ -1,7 +1,7 @@
 // Runs the real Worker code against a temporary local D1 database.
 import assert from 'node:assert/strict';
 import { afterAll, beforeAll, test } from 'vitest';
-import { newCode, readCode, readViewCode } from '../src/lib/code';
+import { newCode, passwordKey, readCode, readCustomCode, readViewCode } from '../src/lib/code';
 import { sampleTree } from './sampleFamily';
 import { cleanTree } from '../src/lib/treeData';
 import { type Env, startWorker, worker } from './workerEnv';
@@ -35,7 +35,7 @@ test('codes are readable however they are typed', () => {
 test('a tree comes back as it was saved, and only with its code', async () => {
   const code = await create();
   const { body } = await call('GET', '/tree', code);
-  assert.deepEqual(body, { ...tree, shareToken: null, version: 1 });
+  assert.deepEqual(body, { ...tree, shareToken: null, custom: null, version: 1 });
   assert.equal((await call('GET', '/tree', newCode())).status, 404);
   assert.equal((await call('GET', '/tree')).status, 404);
   const { results } = await env.DB.prepare('SELECT * FROM trees').all();
@@ -146,4 +146,66 @@ test('nicknames are saved, and safe from pages that don’t know about them', as
   const saved = (await call('GET', '/tree', code)).body.people;
   assert.deepEqual([saved[0].nickname, 'nickname' in saved[1]], ['Wally, Pop', false]);
   assert.equal((await call('PUT', '/tree', code, { version: 2, format: 2, tree })).status, 426);
+});
+
+test('custom codes are read the same however they are said', () => {
+  for (const text of ['Hale family', 'HALE-FAMILY', ' halefamily ', 'Halé  Famïly']) assert.equal(readCustomCode(text), 'halefamily');
+  assert.equal(readCustomCode('Đinh Phạm'), 'dinhpham');
+  assert.equal(readCustomCode('家族の木二〇二六'), '家族の木二〇二六');
+  for (const text of ['', 'abc', 'a - b - c', 'x'.repeat(41)]) assert.equal(readCustomCode(text), null);
+});
+
+test('a custom code replaces the original one, and can be replaced again', async () => {
+  const code = await create(), other = await create();
+  const { key, custom } = (await call('POST', '/custom', code, { code: 'Hale family' })).body;
+  assert.deepEqual(custom, { code: 'halefamily', password: false });
+  assert.equal((await call('GET', '/tree', code)).status, 404, 'the original code is gone');
+  const opened = (await call('POST', '/open', null, { code: 'HALE-family' })).body.key;
+  assert.equal(opened, key);
+  assert.deepEqual((await call('GET', '/tree', key)).body.custom, custom);
+  assert.equal((await call('PUT', '/tree', key, { version: 1, tree: { ...tree, name: 'By a cousin' } })).status, 200);
+
+  // The code by itself isn't enough: it has to go through /open, where guesses are counted.
+  assert.equal((await call('GET', '/tree', 'halefamily')).status, 404);
+  assert.equal((await call('POST', '/custom', other, { code: 'halefamily' })).status, 409, 'it’s taken');
+  assert.equal((await call('GET', '/tree', other)).body.custom, null, 'and nothing changed for whoever asked');
+  // Viewers aren't told about it.
+  const { shareToken } = (await call('POST', '/share', key)).body;
+  assert.ok(!JSON.stringify((await call('GET', `/view/${shareToken}`)).body).includes('halefamily'));
+
+  // Setting it again shuts out earlier devices, even with the same code.
+  const next = (await call('POST', '/custom', key, { code: 'halefamily' })).body.key;
+  assert.equal((await call('GET', '/tree', key)).status, 404);
+  assert.equal((await call('GET', '/tree', next)).body.name, 'By a cousin');
+  // Back to a random one.
+  const random = newCode();
+  assert.equal((await call('POST', '/code', next, { code: random })).status, 200);
+  assert.equal((await call('GET', '/tree', next)).status, 404);
+  assert.equal((await call('POST', '/open', null, { code: 'halefamily' })).status, 404);
+  assert.equal((await call('GET', '/tree', random)).body.custom, null);
+  assert.equal((await call('POST', '/custom', other, { code: 'halefamily' })).status, 200, 'the name is free again');
+});
+
+test('a custom code’s password is needed, checked and never stored', async () => {
+  const code = await create(), password = await passwordKey('grandma’s pie', 'marinfamily');
+  assert.equal(password, await passwordKey('grandma’s pie', 'marinfamily'));
+  await call('POST', '/custom', code, { code: 'marinfamily', password });
+  const open = async (sent?: unknown) => call('POST', '/open', null, { code: 'marinfamily', password: sent });
+  assert.equal((await open()).status, 401);
+  assert.equal((await open(await passwordKey('grandmas pie', 'marinfamily'))).status, 403);
+  assert.equal((await open('grandma’s pie')).status, 400);
+  const { key } = (await open(password)).body;
+  assert.deepEqual((await call('GET', '/tree', key)).body.custom, { code: 'marinfamily', password: true });
+  const stored = JSON.stringify((await env.DB.prepare('SELECT * FROM trees WHERE custom_code = ?').bind('marinfamily').all()).results);
+  assert.ok(![password, key, code].some(secret => stored.includes(secret)));
+  assert.equal((await call('POST', '/custom', key, { code: 'tiny' })).status, 400);
+});
+
+test('guessing custom codes is slowed down, per visitor and per code', async () => {
+  const asked: string[] = [], usual = env.GUESSES;
+  env.GUESSES = { limit: async ({ key }: { key: string }) => { asked.push(key); return { success: !key.startsWith('code ') }; } };
+  assert.equal((await call('POST', '/open', null, { code: 'quinnfamily' })).status, 429);
+  env.GUESSES = usual;
+  assert.equal(asked.length, 2);
+  assert.equal(asked[1], 'code quinnfamily');
 });
