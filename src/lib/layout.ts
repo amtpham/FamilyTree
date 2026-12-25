@@ -12,7 +12,8 @@ import { type Rule, space } from './space';
 
 export interface Point { x: number; y: number } // x is the card's centre, y its top
 // `id` stays the same as the line moves, so it can be animated.
-export interface Path { id: string; d: string; from: Point; to: Point; kind: 'spouse' | 'partner' | 'child' }
+// `family` is shared by lines from the same parents.
+export interface Path { id: string; family: string; d: string; from: Point; to: Point; kind: 'spouse' | 'partner' | 'child' }
 export interface Layout {
   pos: Record<string, Point>;
   generation: Record<string, number>; // 0 is the oldest; people with no relationships are left out
@@ -263,14 +264,25 @@ export function layoutTree(tree: FamilyData): Layout {
     for (const b of rows.flat()) for (const m of b.order) blockOf[m] = b;
     const blocksOf = (list: string[]) => [...new Set(list.map(m => blockOf[m]))];
 
-    // How many lines cross with the rows in this order.
+    // How often lines have to cross with the rows in this order. A family whose line passes over another's crosses
+    // it once for each child it has on the far side, or the other way round, whichever is less.
     function crossings(order: Block[][]) {
-      let count = 0;
-      const place: Record<string, number> = {};
-      for (const row of order) row.flatMap(b => b.order).forEach((m, i) => { place[m] = i; });
+      let count = 0, above: Record<string, number> = {};
       for (const row of order) {
-        const lines = row.flatMap(b => b.order).filter(m => up[m].length).map(m => avg(up[m].map(p => place[p])));
-        for (let i = 1; i < lines.length; i++) for (let j = 0; j < i; j++) if (lines[j] > lines[i]) count++;
+        const place: Record<string, number> = {}, families = new Map<string, { from: number; kids: number[] }>();
+        row.flatMap(b => b.order).forEach((m, i) => {
+          place[m] = i;
+          if (!up[m].length) return;
+          const key = unionKey(m);
+          if (!families.has(key)) families.set(key, { from: avg(up[m].map(p => above[p])), kids: [] });
+          families.get(key)!.kids.push(i);
+        });
+        const list = [...families.values()].sort((a, b) => a.from - b.from);
+        list.forEach((a, i) => list.slice(i + 1).forEach(b => {
+          const last = a.kids[a.kids.length - 1], first = b.kids[0];
+          if (last > first) count += Math.min(a.kids.filter(k => k > first).length, b.kids.filter(k => k < last).length);
+        }));
+        above = place;
       }
       return count;
     }
@@ -377,7 +389,7 @@ export function layoutTree(tree: FamilyData): Layout {
       if (!unions.has(key)) unions.set(key, { parents: up[id], kids: [], row: 0, lane: 0 });
       unions.get(key)!.kids.push(id);
     }
-    const lanes = rows.map((): [number, number][][] => []);
+    const lanes = rows.map(() => 1);
     // Lines start midway between the parents, or directly above a child who is nearly there already:
     // a slightly off-centre straight line looks better than a tiny kink.
     const srcX = (u: Union) => {
@@ -387,19 +399,34 @@ export function layoutTree(tree: FamilyData): Layout {
       const near = u.kids.map(k => x[k]).sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle))[0];
       return Math.abs(near - middle) <= slack ? near : middle;
     };
-    for (const u of [...unions.values()].sort((a, b) => srcX(a) - srcX(b))) {
+    // Lines that share a stretch run at different heights, in whichever order makes them cross least. That usually
+    // puts the longest on top, where it crosses a family once, instead of once for each of its children.
+    const spans = [...unions.values()].map(u => {
+      const from = srcX(u), kids = u.kids.map(k => x[k]);
       u.row = Math.max(...u.parents.map(p => gen[p])) - base;
-      const xs = [srcX(u), ...u.kids.map(k => x[k])];
-      const lo = Math.min(...xs) - 8, hi = Math.max(...xs) + 8;
-      const list = lanes[u.row];
-      let lane = list.findIndex(l => l.every(([a, b]) => hi < a || lo > b));
-      if (lane < 0) { lane = list.length; list.push([]); }
-      list[lane].push([lo, hi]);
-      u.lane = lane;
-    }
+      return { u, from, kids, left: Math.min(from, ...kids) - 8, right: Math.max(from, ...kids) + 8 };
+    });
+    type Span = typeof spans[number];
+    const within = (at: number, s: Span) => at > s.left && at < s.right;
+    const meet = (a: Span, b: Span) => a.left <= b.right && b.left <= a.right;
+    const crossed = (over: Span, under: Span) => Number(within(under.from, over)) + over.kids.filter(k => within(k, under)).length;
+    rows.forEach((_, row) => {
+      const order = spans.filter(s => s.u.row === row).sort((a, b) => (b.right - b.left) - (a.right - a.left) || a.from - b.from);
+      for (let pass = 0, changed = true; changed && pass < order.length; pass++) {
+        changed = false;
+        for (let i = 1; i < order.length; i++) {
+          const [a, b] = [order[i - 1], order[i]];
+          if (meet(a, b) && crossed(b, a) < crossed(a, b)) { order[i - 1] = b; order[i] = a; changed = true; }
+        }
+      }
+      order.forEach((s, i) => {
+        s.u.lane = Math.max(-1, ...order.slice(0, i).filter(o => meet(o, s)).map(o => o.u.lane)) + 1;
+        lanes[row] = Math.max(lanes[row], s.u.lane + 1);
+      });
+    });
     const top: number[] = [];
     let y = 0;
-    rows.forEach((_, i) => { top.push(y); y += H + ROW_GAP + Math.max(0, lanes[i].length - 1) * LANE; });
+    rows.forEach((_, i) => { top.push(y); y += H + ROW_GAP + (lanes[i] - 1) * LANE; });
     ids.forEach(id => {
       generation[id] = gen[id] - base;
       pos[id] = { x: x[id], y: top[generation[id]] };
@@ -411,11 +438,11 @@ export function layoutTree(tree: FamilyData): Layout {
       const A = pos[a], B = pos[b], kind = married ? 'spouse' : 'partner';
       const adjacent = A.y === B.y && Math.abs(Math.abs(A.x - B.x) - W - COUPLE_GAP) < 1;
       if (adjacent || A.y !== B.y) {
-        paths.push({ d: `M${A.x} ${A.y + FACE}L${B.x} ${B.y + FACE}`, kind, id: `couple-${key}`, from: A, to: B });
+        paths.push({ d: `M${A.x} ${A.y + FACE}L${B.x} ${B.y + FACE}`, kind, id: `couple-${key}`, family: key, from: A, to: B });
         joined[key] = Math.max(A.y, B.y) + FACE;
       } else {
         const by = A.y + H + 12; // other spouses sit in between: loop underneath
-        paths.push({ d: `M${A.x} ${A.y + H}V${by}H${B.x}V${B.y + H}`, kind, id: `couple-${key}`, from: A, to: B });
+        paths.push({ d: `M${A.x} ${A.y + H}V${by}H${B.x}V${B.y + H}`, kind, id: `couple-${key}`, family: key, from: A, to: B });
         joined[key] = by;
       }
     }
@@ -430,7 +457,7 @@ export function layoutTree(tree: FamilyData): Layout {
       if (!up[id].length) continue;
       const steps = [step(id)];
       for (let at = up[id][0]; isGap(at); at = up[at][0]) steps.unshift(step(at));
-      paths.push({ d: steps.map(s => s.d).join(''), kind: 'child', id: `child-${id}`, from: steps[0].from, to: pos[id] });
+      paths.push({ d: steps.map(s => s.d).join(''), kind: 'child', id: `child-${id}`, family: [...parents[id]].sort().join('|'), from: steps[0].from, to: pos[id] });
     }
     return {
       right: Math.max(...ids.map(id => pos[id].x)) + W / 2,

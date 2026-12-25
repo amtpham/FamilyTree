@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { displayName, lifespan, matchesName, nicknameOf, parentsOf, person, shortName } from '../lib/family';
+import { displayName, lifespan, matchesName, nicknamesOf, parentsOf, person, shortName } from '../lib/family';
 import type { Person, Tree } from '../types';
 import { Dialog } from './Form';
 import { Avatar } from './Photos';
@@ -13,7 +13,7 @@ export default function WhoDialog({ tree, people, onChoose, onClose }: {
   // Names repeat in families, so parents are shown too.
   const about = (p: Person) => {
     const parents = parentsOf(tree, p.id).map(id => shortName(person(tree, id))).filter(Boolean);
-    return [nicknameOf(p), lifespan(p), parents.length && `child of ${parents.join(' and ')}`].filter(Boolean).join(' · ');
+    return [nicknamesOf(p), lifespan(p), parents.length && `child of ${parents.join(' and ')}`].filter(Boolean).join(' · ');
   };
   return (
     <Dialog title="Which one is you?" onClose={onClose}>

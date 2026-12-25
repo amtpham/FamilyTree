@@ -15,6 +15,7 @@ interface Props {
   beside: { left: number; right: number; top: number }; // the family the popup shouldn't cover, on screen
   area: Size; // the space the popup must stay inside
   onClose: () => void;
+  onJump: (personId: string) => void; // opens a relative instead
   canEdit: boolean;
 }
 
@@ -22,7 +23,7 @@ type Part = 'nickname' | 'years' | 'birthplace' | 'home' | 'work' | 'bio';
 
 // A person's profile. Viewers and editors see the same page; for editors the text can be
 // typed over, and chips underneath offer whatever is still missing.
-export default function PersonPopup({ tree, person: p, beside, area, onClose, canEdit }: Props) {
+export default function PersonPopup({ tree, person: p, beside, area, onClose, onJump, canEdit }: Props) {
   const ui = useUi();
   const ref = useRef<HTMLElement>(null);
   const [height, setHeight] = useState(0);
@@ -104,7 +105,7 @@ export default function PersonPopup({ tree, person: p, beside, area, onClose, ca
         <dl>
           {shows('nickname') && (
             <div {...holding('nickname')}><dt>Known as</dt><dd>
-              {text('Nickname', p.nickname ?? '', 'What the family calls them', v => save({ nickname: v }), { autoFocus: !filled.nickname })}
+              {text('Nickname', p.nickname ?? '', 'Separate several with commas', v => save({ nickname: v }), { autoFocus: !filled.nickname })}
             </dd></div>
           )}
           {shows('years') && (
@@ -128,6 +129,7 @@ export default function PersonPopup({ tree, person: p, beside, area, onClose, ca
         </dl>
       )}
 
+      <Relatives tree={tree} person={p} onJump={onJump} />
       {note && <p className="hint years-note">{note} Worth a check?</p>}
 
       {shows('bio') && (
@@ -171,6 +173,28 @@ function RoleQuestion({ tree, person: p, onPick }: { tree: Tree; person: Person;
       {shortName(other) && <span>{shortName(other)}’s</span>}
       {roles.map(r => <button key={r} className="chip" onClick={() => onPick(ROLES[r].gender ?? 'nonbinary')}>{r}</button>)}
     </div>
+  );
+}
+
+const FAMILY: [Kind, string, string][] = [['parent', 'Parent', 'Parents'], ['spouse', 'Partner', 'Partners'], ['sibling', 'Sibling', 'Siblings'], ['child', 'Child', 'Children']];
+
+// Close family, to jump to: in a big tree they can be a long way apart.
+function Relatives({ tree, person: p, onJump }: { tree: Tree; person: Person; onJump: (personId: string) => void }) {
+  const all = relativesOf(tree, p.id);
+  const groups = FAMILY.filter(([kind]) => all[kind].length);
+  if (!groups.length) return null;
+  return (
+    <dl className="relatives">
+      {groups.map(([kind, one, many]) => (
+        <div key={kind}><dt>{all[kind].length === 1 ? one : many}</dt><dd>
+          {all[kind].map(r => (
+            <button key={r.id} aria-label={`Go to ${displayName(r, tree)}, ${roleName(kind, r)}`} title={displayName(r, tree)} onClick={() => onJump(r.id)}>
+              {shortName(r) || 'Unnamed'}
+            </button>
+          ))}
+        </dd></div>
+      ))}
+    </dl>
   );
 }
 

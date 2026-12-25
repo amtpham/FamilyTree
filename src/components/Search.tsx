@@ -1,5 +1,5 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
-import { displayName, lifespan, matchesName, nicknameOf } from '../lib/family';
+import { displayName, lifespan, matchesName, nicknamesOf } from '../lib/family';
 import type { Tree } from '../types';
 import { Avatar } from './Photos';
 
@@ -45,7 +45,7 @@ export default function Search({ tree, onFind }: { tree: Tree; onFind: (personId
               <li key={p.id} id={`result-${p.id}`} role="option" aria-selected={i === active}
                 onMouseMove={() => setActive(i)} onClick={() => pick(p.id)}>
                 <Avatar person={p} />
-                <span><strong>{displayName(p, tree)}</strong><small>{[nicknameOf(p), lifespan(p)].filter(Boolean).join(' · ')}</small></span>
+                <span><strong>{displayName(p, tree)}</strong><small>{[nicknamesOf(p), lifespan(p)].filter(Boolean).join(' · ')}</small></span>
               </li>
             ))}
           </ul>

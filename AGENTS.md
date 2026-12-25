@@ -19,7 +19,7 @@ It's a side project: everything should run on **free plans**. It runs on Cloudfl
 **Layout and flow**
 - One page: the tree. There is no Members page; its search moved to the top bar. Choosing a result finds the person in the tree and opens their profile.
 - Clicking someone opens a floating popup beside their immediate family, not a side panel. The tree slides over so close relatives stay visible.
-- The popup is for learning about a person: photo, dates, places, occupation, bio, gallery. It doesn't list relatives, because the tree already shows them.
+- The popup is for learning about a person: photo, dates, places, occupation, bio, gallery. It ends the facts with parents, partner, siblings and children as small buttons that jump to them. (Relatives were left out at first because the tree shows them, but in a big tree they can be far apart.)
 - Editing happens in the popup by typing over the text. It must look like what viewers see, not like a form. Missing details are offered as small chips.
 
 **Adding and moving people**
@@ -37,7 +37,7 @@ It's a side project: everything should run on **free plans**. It runs on Cloudfl
 **Names**
 - A name is two fields, given names and surname, typed separately. **Never split or guess a name**: one box with guessing, and a middle name field, were both tried and rejected as too many assumptions. Neither part is required.
 - The surname can be shown first or last (no comma). It's one setting for the whole tree, saved with it (`lastFirst`), so shared links follow it too. It's in the profile's More options.
-- A nickname is optional (`nickname`, several separated by commas). The profile shows it as "Known as"; the card shows the first one in quotes under the name; search and the viewer's "Which one is you?" find people by it.
+- A nickname is optional (`nickname`, several separated by commas). The profile shows it as "Known as"; the card shows them all in quotes under the name, on up to two lines; search and the viewer's "Which one is you?" find people by it.
 - Search takes words in any order.
 - Trees from before the two fields had their last word saved as the surname. They aren't changed; people correct them by hand.
 
@@ -73,7 +73,7 @@ It's a side project: everything should run on **free plans**. It runs on Cloudfl
 - The + buttons are quiet, always labelled, and never cover a card or each other. A test covers this.
 - Brothers and sisters are always level, and parents one row above, however many generations each side has. Only a marriage across generations may bend this; the cards then spread apart so no line runs behind one. Tests cover both.
 - The first time someone opens a shared link, it asks which person they are, or whether to show everyone. It then opens on their parents, siblings, partner and children, with a "You" mark. It's never asked again; a quiet "Start view" in the corner changes it. The answer stays in their browser and is never sent anywhere.
-- Every family has its own space: wider gaps between families than between brothers and sisters, and lines that stay clear of the neighbours'. Where lines would cross, whole branches are kept together and an in-law's family is placed beside the couple that joins them, even if that puts someone out of birth order.
+- Every family has its own space: wider gaps between families than between brothers and sisters, and lines that stay clear of the neighbours'. Where lines would cross, whole branches are kept together and an in-law's family is placed beside the couple that joins them, even if that puts someone out of birth order. Long lines run above shorter ones, so they cross a family once rather than once for each child, and a small gap shows that crossing lines don't join.
 - The layout only runs again when something in `shapeOf()` changes, not on every keystroke.
 - People who aren't connected yet stand beside the tree.
 - A profile shows years as two fields side by side, like "1988 – present". A blank second field means the person is living.

@@ -369,7 +369,7 @@ test('a viewer starts with their parents, siblings, partner and children in view
 test('people can be found by nickname', () => {
   const p = { ...sample().people[0], nickname: 'Wally, Pop' };
   assert.ok(F.matchesName(p, 'pop') && F.matchesName(p, 'wal'));
-  assert.deepEqual([F.nicknameOf(p), F.nicknameOf(sample().people[0])], ['“Wally”', '']);
+  assert.deepEqual([F.nicknamesOf(p), F.nicknamesOf({ ...p, nickname: ' Wally ; Pop,, ' }), F.nicknamesOf(sample().people[0])], ['“Wally”, “Pop”', '“Wally”, “Pop”', '']);
 });
 
 test('big families joined by marriage keep their branches apart', () => {
@@ -384,8 +384,9 @@ test('big families joined by marriage keep their branches apart', () => {
   family('g1+g2', 'a1 a2 Ann a3 a4 a5');
   family('g3+g4', 'b1 b2 Bob b3 b4');
   family('Ann+Bob', 'k1 Cat k2');
-  for (const [p, n] of [['a1', 3], ['a2', 2], ['a4', 4], ['b1', 2], ['b3', 3], ['b4', 1]] as const) family(p, Array.from({ length: n }, (_, i) => p + i).join(' '));
+  for (const [p, n] of [['a3', 2], ['a5', 2], ['b2', 2], ['a1', 3], ['a2', 2], ['a4', 4], ['b1', 2], ['b3', 3], ['b4', 1]] as const) family(p, Array.from({ length: n }, (_, i) => p + i).join(' '));
   family('h1+h2', 'c1 Cal c2');
+  family('i1+i2', 'e1 e2 e3 h1 e4'); // the third family has grandparents too, so a line has to pass over them
   family('c1', 'd1 d2');
   F.addRelationship(t, { personId: id('Cat'), role: 'spouse', relativeId: id('Cal') });
 
@@ -402,6 +403,19 @@ test('big families joined by marriage keep their branches apart', () => {
   const all = [...reach.values()];
   const tangled = all.flatMap((a, i) => all.slice(i + 1).filter(b => a.row === b.row && a.left < b.right && b.left < a.right));
   assert.ok(tangled.length <= 1, `${tangled.length} pairs of families have lines over each other`);
+  // Where one family's line has to pass another's, it crosses it once, not once for each child.
+  const strokes = paths.filter(p => p.kind === 'child').flatMap(p => {
+    let x = 0, y = 0;
+    return [...p.d.matchAll(/([MVHQ])([^MVHQ]*)/g)].map(([, command, rest]) => {
+      const n = rest.trim().split(/\s+/).map(Number), from = { x, y };
+      [x, y] = command === 'V' ? [x, n[0]] : command === 'H' ? [n[0], y] : n.slice(-2);
+      return { family: p.family, command, left: Math.min(from.x, x), right: Math.max(from.x, x), top: Math.min(from.y, y), bottom: Math.max(from.y, y) };
+    });
+  });
+  const crossings = new Set(strokes.filter(s => s.command === 'H').flatMap(h => strokes
+    .filter(v => v.command === 'V' && v.family !== h.family && v.left > h.left + 1 && v.left < h.right - 1 && h.top > v.top + 1 && h.top < v.bottom - 1)
+    .map(v => `${Math.round(v.left)},${Math.round(h.top)}`)));
+  assert.ok(crossings.size <= 1, `lines cross in ${crossings.size} places`);
   // Neighbours from different families stand further apart than brothers and sisters.
   const gap = (a: string, b: string) => Math.abs(pos[ids[a]].x - pos[ids[b]].x) - W;
   assert.ok(gap('a10', 'a11') < gap('a12', 'a20'));

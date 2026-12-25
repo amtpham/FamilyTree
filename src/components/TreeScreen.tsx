@@ -1,7 +1,7 @@
 import { type CSSProperties, type MouseEvent, type PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { type Camera, clamp, COMFORTABLE, fit, frame, roomBeside, type Size, zoomAt } from '../lib/camera';
-import { addPerson, addRelative, arrangeSiblings, displayName, findPerson, fullName, isBlank, lifespan, movePerson, nicknameOf, parentsOf, partnersOf, siblingsOf } from '../lib/family';
-import { type Layout, layoutTree, shapeOf } from '../lib/layout';
+import { addPerson, addRelative, arrangeSiblings, displayName, findPerson, fullName, isBlank, lifespan, movePerson, nicknamesOf, parentsOf, partnersOf, siblingsOf } from '../lib/family';
+import { type Layout, layoutTree, type Path, shapeOf } from '../lib/layout';
 import { familyBox, focusBox, handleScale, handlesFor, SPOT_LABEL, type Spot, type Target, targetAt } from '../lib/placement';
 import type { Tree } from '../types';
 import { errorText, useUi } from '../ui';
@@ -38,6 +38,12 @@ export default function TreeScreen({ tree, selected, finds, onSelect, canEdit, v
   const shape = useMemo(() => shapeOf(tree), [tree]);
   const layout = useMemo(() => layoutTree(tree), [shape]);
   const { pos, generation, W, H, bounds, paths, looseAt } = layout;
+  const families = useMemo(() => {
+    const groups = new Map<string, Path[]>();
+    for (const p of paths) if (p.kind === 'child') groups.set(p.family, [...(groups.get(p.family) ?? []), p]);
+    return [...groups];
+  }, [paths]);
+  const line = ({ id, d }: Path, className: string) => <path key={className + id} d={d} className={className} style={{ d: `path("${d}")` } as CSSProperties} />;
   const isEmpty = tree.people.length === 0;
   const only = tree.people.length === 1 ? tree.people[0].id : null;
 
@@ -278,20 +284,22 @@ export default function TreeScreen({ tree, selected, finds, onSelect, canEdit, v
         <div className={['world', glide && 'glide', camera && camera.k < 0.36 ? 'tiny' : camera && camera.k < 0.62 && 'far'].filter(Boolean).join(' ')}
           style={camera ? { transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.k})`, '--inv': handleScale(camera.k) } as CSSProperties : undefined}>
           <svg aria-hidden="true">
-              {/* `d` as a style too, because only CSS can animate it. */}
-              {paths.map(({ id, d, kind }) => <path key={id} d={d} className={kind} style={{ d: `path("${d}")` } as CSSProperties} />)}
+              {/* A family's lines are drawn over a wider one in the background's colour, which leaves a small gap in any
+                  line they cross, so it's clear the two don't join. `d` is a style too, because only CSS can animate it. */}
+              {families.map(([family, lines]) => <g key={family}>{lines.map(p => line(p, 'gap'))}{lines.map(p => line(p, 'line'))}</g>)}
+              {paths.filter(p => p.kind !== 'child').map(p => line(p, 'line'))}
           </svg>
           {looseAt && <p className="loose" style={{ transform: `translate(${looseAt.x}px, ${looseAt.y}px)` }}>Not connected yet</p>}
           {tree.people.map(p => {
-            const classes = ['card', isBlank(p) && 'blank', fullName(p, tree).length > 14 && 'long', nicknameOf(p) && 'known', p.id === selected && 'selected', p.id === target?.id && (carry?.problem ? 'target refused' : 'target'), p.id === carry?.id && 'lifted'];
+            const classes = ['card', isBlank(p) && 'blank', fullName(p, tree).length > 14 && 'long', nicknamesOf(p) && 'known', nicknamesOf(p).length > 18 && 'many', p.id === selected && 'selected', p.id === target?.id && (carry?.problem ? 'target refused' : 'target'), p.id === carry?.id && 'lifted'];
             return (
               <div key={p.id} className="slot" style={{ width: W, height: H, transform: `translate(${pos[p.id].x - W / 2}px, ${pos[p.id].y}px)` }}>
-                <button className={classes.filter(Boolean).join(' ')} aria-pressed={p.id === selected} aria-label={[displayName(p, tree), nicknameOf(p), lifespan(p)].filter(Boolean).join(', ')}
+                <button className={classes.filter(Boolean).join(' ')} aria-pressed={p.id === selected} aria-label={[displayName(p, tree), nicknamesOf(p), lifespan(p)].filter(Boolean).join(', ')}
                   data-person={p.id} style={{ '--ring': ringColor(p.id) } as CSSProperties}
                   onClick={() => onSelect(p.id)}
                   onFocus={e => { if (e.target.matches(':focus-visible')) setCamera(c => c && bring(c, p.id, false)); }}>
                   <Avatar person={p} />
-                  <span className="card-text"><strong>{fullName(p, tree)}</strong><small className="nickname">{nicknameOf(p)}</small><small>{lifespan(p)}</small></span>
+                  <span className="card-text"><strong>{fullName(p, tree)}</strong><small className="nickname">{nicknamesOf(p)}</small><small>{lifespan(p)}</small></span>
                   {p.id === viewer && <span className="you">You</span>}
                 </button>
               </div>
@@ -342,7 +350,7 @@ export default function TreeScreen({ tree, selected, finds, onSelect, canEdit, v
         )}
       </div>
       {chosen && !carry && box && camera && stageSize && (
-        <PersonPopup key={chosen.id} tree={tree} person={chosen} canEdit={canEdit} onClose={close} area={stageSize}
+        <PersonPopup key={chosen.id} tree={tree} person={chosen} canEdit={canEdit} onClose={close} onJump={onSelect} area={stageSize}
           beside={{ left: camera.x + box.left * camera.k, right: camera.x + box.right * camera.k, top: camera.y + pos[chosen.id].y * camera.k }} />
       )}
     </main>

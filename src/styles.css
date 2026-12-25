@@ -85,6 +85,7 @@ hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 0; }
 .world { position: absolute; inset: 0; transform-origin: 0 0; }
 .world > svg { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
 .world > svg path { fill: none; stroke: color-mix(in oklab, var(--edge) 82%, var(--ink)); stroke-width: 1.8; animation: fade .4s; }
+.world > svg .gap { stroke: var(--bg); stroke-width: 10; }
 .loose { position: absolute; left: 0; top: 0; color: var(--muted); white-space: nowrap; }
 
 /* A card starts as a circle and opens out once there's something to say. */
@@ -102,10 +103,12 @@ hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 0; }
 .card small:empty { display: none; }
 /* Long names take two lines, so they're set a little smaller to leave room for the years. */
 .card.long strong { font-size: 13.500px; line-height: 1.05; }
-/* A nickname is a third line, so a long name leaves less room for the portrait. */
-.card .nickname { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* Nicknames take up to two lines, and the portrait makes room for them. */
+.card .nickname:not(:empty) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.card.many .avatar { --size: 62px; }
 .card.long.known .avatar { --size: 66px; }
-.world.tiny .card.long.known .avatar { --size: 122px; }
+.card.long.many .avatar { --size: 50px; }
+.world.tiny .card:is(.many, .long.known) .avatar { --size: 122px; }
 .card:hover { border-color: var(--accent); }
 .card.selected, .card.target { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 0 0 5px rgb(var(--glow) / .18); }
 .card.target.refused { border-color: var(--edge); box-shadow: 0 0 0 6px rgb(var(--shade) / .15); }
@@ -173,6 +176,12 @@ hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 0; }
 .popup dt { color: var(--muted); }
 .popup dd { margin: 0; min-width: 0; display: flex; gap: 8px; overflow-wrap: anywhere; }
 .popup .year { flex: none; }
+.popup .relatives { gap: 6px; }
+.relatives dd { flex-wrap: wrap; }
+.popup .relatives dd { gap: 5px; }
+.relatives button { max-width: 100%; padding: 1px 10px; border: 1px solid var(--line); border-radius: 13px; background: var(--soft); font: inherit; font-size: 14px; color: var(--accent-dark); text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.relatives button:hover { border-color: var(--accent); }
+@media (hover: none) { .relatives button { padding-block: 5px; border-radius: 17px; } }
 .bio { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
 
 /* Text you can type over. The negative margin cancels the padding, so it sits exactly where plain text would. */

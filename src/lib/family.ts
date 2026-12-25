@@ -35,8 +35,9 @@ export const fullName = (p: Person, order: NameOrder) => (order.lastFirst ? [p.l
 
 // People can be added blank and filled in later, so anything shown to users needs a stand-in name.
 export const displayName = (p: Person, order: NameOrder) => fullName(p, order) || 'Unnamed';
-// The one nickname there's room for on a card, in quotes, or ''.
-export const nicknameOf = (p: Person) => { const [first] = (p.nickname ?? '').split(','); return first.trim() && `“${first.trim()}”`; };
+// All their nicknames, each in quotes, or ''. People separate them with commas, and sometimes ; or /.
+export const nicknamesOf = (p: Person) =>
+  (p.nickname ?? '').split(/[,;/]/).map(n => n.trim()).filter(Boolean).map(n => `“${n}”`).join(', ');
 // Every word has to appear somewhere in the name, in any order. Ignores case and accents, so "jose" finds "José".
 const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
 export function matchesName(p: Person, query: string) {
