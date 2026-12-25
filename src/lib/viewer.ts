@@ -1,4 +1,6 @@
 // Who someone said they are when they first opened a shared link. Kept only in their browser.
+// Editors can look through someone's eyes too. That's kept under OWN_TREE, never under the tree's secret code.
+export const OWN_TREE = 'own';
 const key = (token: string) => `family-tree-viewer-${token}`;
 const EVERYONE = 'everyone';
 

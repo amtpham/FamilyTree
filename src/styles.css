@@ -141,6 +141,7 @@ hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 0; }
 .add-someone { position: absolute; right: 16px; bottom: 16px; display: flex; align-items: center; gap: 10px; font: inherit; font-weight: 500; text-align: left; line-height: 1.25; color: inherit; background: var(--surface); border: 1px solid transparent; box-shadow: 0 2px 10px rgb(var(--shade) / .12); border-radius: 30px; padding: 6px 20px 6px 6px; cursor: grab; }
 .you { position: absolute; top: 6px; right: 6px; padding: 1px 7px; border-radius: 9px; background: var(--accent); color: var(--on-accent); font-size: 12px; font-weight: 600; line-height: 1.4; }
 .start-view { position: fixed; right: 12px; bottom: 12px; padding: 4px 8px; border: 0; border-radius: 8px; background: none; font: inherit; font-size: 13px; color: var(--muted); cursor: pointer; }
+.start-view.editing { bottom: 80px; background: color-mix(in srgb, var(--bg) 80%, transparent); }
 .start-view:hover { background: var(--surface); color: var(--ink); }
 .add-someone:hover { border-color: var(--accent); }
 .add-someone small { display: block; font-size: 13px; font-weight: 400; color: var(--muted); }
@@ -356,6 +357,5 @@ legend { padding: 0; margin-bottom: 6px; color: var(--muted); }
   .look { grid-template-columns: 1fr; gap: 14px; }
   .look-now { z-index: 1; padding: 6px 0; background: var(--surface); }
   .look-now .avatar { --size: 96px; }
-
-  .tip { bottom: 84px; }
+  .tip { bottom: 116px; }
 }

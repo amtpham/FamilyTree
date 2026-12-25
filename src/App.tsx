@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { readViewCode } from './lib/code';
 import { childrenToShare, isBlank, shortName } from './lib/family';
-import { readViewer, saveViewer } from './lib/viewer';
+import { OWN_TREE, readViewer, saveViewer } from './lib/viewer';
 import { moveOldPhotos, PhotoAccess } from './lib/photos';
 import { openFirst, openRemembered, type State, updateTree, useSharedTree, useStore } from './lib/store';
 import type { Tree } from './types';
@@ -54,8 +54,30 @@ function useSelection() {
   return { selected, setSelected, finds, find };
 }
 
+// Whose eyes the tree is seen through, and the quiet button that changes it. `asks` asks straight away, once.
+function useStartView(tree: Tree | undefined, token: string, asks: boolean, onChange: () => void) {
+  const [viewer, setViewer] = useState(() => readViewer(token));
+  const [asking, setAsking] = useState(asks && viewer === undefined);
+  const people = tree?.people.filter(p => !isBlank(p) && !p.died) ?? []; // anyone who could be looking
+  const me = tree?.people.find(p => p.id === viewer); // they may have been removed since
+  function choose(id: string | null) {
+    saveViewer(token, id);
+    setViewer(id);
+    setAsking(false);
+    onChange();
+  }
+  const control = tree && people.length > 1 && (
+    <>
+      <button className={asks ? 'start-view' : 'start-view editing'} onClick={() => setAsking(true)}>Start view: {me ? shortName(me) || (asks ? 'you' : 'unnamed') : 'everyone'}</button>
+      {asking && <WhoDialog tree={tree} people={people} editing={!asks} onChoose={choose} onClose={() => (asks && viewer === undefined ? choose(null) : setAsking(false))} />}
+    </>
+  );
+  return { viewer: me?.id, control };
+}
+
 function Editor({ store, tree }: { store: State; tree: Tree }) {
   const { selected, setSelected, finds, find } = useSelection();
+  const { viewer, control } = useStartView(tree, OWN_TREE, false, () => setSelected(null));
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const [toast, setToast] = useState<{ message: string; undo?: () => void } | null>(null);
 
@@ -105,7 +127,8 @@ function Editor({ store, tree }: { store: State; tree: Tree }) {
     <PhotoAccess value={access}><UiContext value={ui}>
       <Header store={store} tree={tree} onFind={find} />
       <SaveProblem store={store} />
-      <TreeScreen tree={tree} selected={selected} finds={finds} onSelect={setSelected} canEdit />
+      <TreeScreen tree={tree} selected={selected} finds={finds} onSelect={setSelected} canEdit viewer={viewer} />
+      {control}
       {dialog?.type === 'connect' && person && <ConnectForm tree={tree} me={person} onClose={close} />}
       {dialog?.type === 'look' && person && <LookDialog tree={tree} person={person} onClose={close} />}
       {dialog?.type === 'children' && <ChildrenDialog tree={tree} couple={dialog.couple} undo={dialog.undo} onClose={close} />}
@@ -127,8 +150,7 @@ function SharedView({ token }: { token: string | undefined }) {
   const { status, tree, retry } = useSharedTree(token);
   const access = useMemo(() => ({ viewToken: token ?? '' }), [token]);
   const { selected, setSelected, finds, find } = useSelection();
-  const [viewer, setViewer] = useState(() => readViewer(token ?? '')); // who is looking
-  const [asking, setAsking] = useState(viewer === undefined);
+  const { viewer, control } = useStartView(tree, token ?? '', true, () => setSelected(null));
   if (status === 'loading') return <Notice title="Opening the tree…" />;
   if (status === 'unreachable') {
     return <Notice title="The tree couldn’t be opened" text="Check your internet and try again."><button className="btn primary" onClick={retry}>Try again</button></Notice>;
@@ -140,14 +162,6 @@ function SharedView({ token }: { token: string | undefined }) {
       </Notice>
     );
   }
-  const people = tree.people.filter(p => !isBlank(p) && !p.died); // anyone who could be looking
-  const me = tree.people.find(p => p.id === viewer); // they may have been removed since
-  function choose(id: string | null) {
-    saveViewer(token ?? '', id);
-    setViewer(id);
-    setAsking(false);
-    setSelected(null);
-  }
   return (
     <PhotoAccess value={access}>
       <header>
@@ -156,9 +170,8 @@ function SharedView({ token }: { token: string | undefined }) {
         {tree.people.length > 0 && <Search tree={tree} onFind={find} />}
         <ModeToggle />
       </header>
-      <TreeScreen tree={tree} selected={selected} finds={finds} onSelect={setSelected} canEdit={false} viewer={me?.id} />
-      {people.length > 1 && <button className="start-view" onClick={() => setAsking(true)}>Start view: {me ? shortName(me) || 'you' : 'everyone'}</button>}
-      {asking && people.length > 1 && <WhoDialog tree={tree} people={people} onChoose={choose} onClose={() => (viewer === undefined ? choose(null) : setAsking(false))} />}
+      <TreeScreen tree={tree} selected={selected} finds={finds} onSelect={setSelected} canEdit={false} viewer={viewer} />
+      {control}
     </PhotoAccess>
   );
 }

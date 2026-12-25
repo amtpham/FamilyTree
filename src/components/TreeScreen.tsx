@@ -14,7 +14,7 @@ interface Props {
   finds: number; // goes up each time someone is looked up by search
   onSelect: (id: string | null) => void;
   canEdit: boolean;
-  viewer?: string | null; // who is looking, if they said: the tree opens on their family
+  viewer?: string | null; // who is looking, if they said: the tree is arranged around them, and opens on their family
 }
 
 // Someone being dragged into place. A null id means a new person.
@@ -36,7 +36,7 @@ export default function TreeScreen({ tree, selected, finds, onSelect, canEdit, v
   const [tip, setTip] = useState(() => !rememberTip());
   const [glide, setGlide] = useState(0); // counts glides; 0 means nothing is gliding
   const shape = useMemo(() => shapeOf(tree), [tree]);
-  const layout = useMemo(() => layoutTree(tree), [shape]);
+  const layout = useMemo(() => layoutTree(tree, viewer), [shape, viewer]);
   const { pos, generation, W, H, bounds, paths, looseAt } = layout;
   const families = useMemo(() => {
     const groups = new Map<string, Path[]>();
@@ -142,15 +142,18 @@ export default function TreeScreen({ tree, selected, finds, onSelect, canEdit, v
   // Applies a drop to `t`. Throws, with the reason, if they can't go there.
   function applyMove(t: Tree, id: string, { id: targetId, spot, otherParentId }: Target) {
     if (spot !== 'before' && spot !== 'after') return movePerson(t, id, targetId, spot, otherParentId);
-    const across = (a: string, b: string) => pos[a].x - pos[b].x;
+    // Seen through someone's eyes, their parents stand out of order among their siblings. Only the usual order is saved.
+    const usual = viewer ? layoutTree(tree).pos : pos;
+    const across = (a: string, b: string) => usual[a].x - usual[b].x;
     const was = [id, ...siblingsOf(tree, id)].sort(across), order = was.filter(s => s !== id);
     order.splice(order.indexOf(targetId) + (spot === 'after' ? 1 : 0), 0, id);
     const name = displayName(findPerson(tree, id)!, tree);
     if (order.join() === was.join()) throw new Error(`${name} is already here`);
     arrangeSiblings(t, order);
     // Couples sit between both their families, which can outweigh the order asked for.
-    const after = layoutTree(t).pos;
-    if ((after[id].x < after[targetId].x) !== (spot === 'before')) throw new Error(`${name} stays on this side, near their partner’s family`);
+    const stays = (at: Layout['pos']) => (at[id].x < at[targetId].x) !== (spot === 'before');
+    if (viewer && stays(layoutTree(t, viewer).pos)) throw new Error('To put them here, set the start view to everyone');
+    if (stays(layoutTree(t).pos)) throw new Error(`${name} stays on this side, near their partner’s family`);
   }
   function move(id: string, target: Target) {
     moved.current = id;

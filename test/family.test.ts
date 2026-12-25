@@ -11,8 +11,8 @@ import { sampleTree } from './sampleFamily';
 const sample = () => sampleTree();
 const empty = (): FamilyData => ({ people: [], links: [] });
 
-function assertNoOverlap(tree: FamilyData) {
-  const { pos, W, H } = layoutTree(tree);
+function assertNoOverlap(tree: FamilyData, focus?: string) {
+  const { pos, W, H } = layoutTree(tree, focus);
   const all = Object.entries(pos);
   assert.equal(all.length, tree.people.length);
   for (const [a, p] of all) {
@@ -73,6 +73,7 @@ test('layout copes with random valid trees', () => {
     }
     assertNoOverlap(t);
     assertLinesClear(t);
+    for (const { id } of t.people.slice(0, 5)) { assertNoOverlap(t, id); assertLinesClear(t, id); }
     assert.ok(Math.max(0, ...Object.values(layoutTree(t).generation)) < 25, 'no more rows than people');
   }
 });
@@ -252,8 +253,8 @@ test('brothers and sisters stay level when one marries into a family with more g
 });
 
 // Every upright and sideways stretch of a line to a child, checked against every card it isn't about.
-function assertLinesClear(tree: FamilyData) {
-  const { pos, paths, W, H } = layoutTree(tree);
+function assertLinesClear(tree: FamilyData, focus?: string) {
+  const { pos, paths, W, H } = layoutTree(tree, focus);
   for (const p of paths.filter(p => p.kind === 'child')) {
     const child = p.id.slice(6), own = [child, ...F.parentsOf(tree, child)];
     let x = 0, y = 0;
@@ -419,4 +420,41 @@ test('big families joined by marriage keep their branches apart', () => {
   // Neighbours from different families stand further apart than brothers and sisters.
   const gap = (a: string, b: string) => Math.abs(pos[ids[a]].x - pos[ids[b]].x) - W;
   assert.ok(gap('a10', 'a11') < gap('a12', 'a20'));
+});
+
+test('someone looking at the tree has their close family together, with in-laws at the ends', () => {
+  const t = empty(), ids: Record<string, string> = {};
+  const id = (name: string) => (ids[name] ??= F.addPerson(t, { first: name }));
+  const family = (a: string, b: string, kids: string) => {
+    if (!F.spousesOf(t, id(a)).includes(id(b))) F.addRelationship(t, { personId: id(a), role: 'spouse', relativeId: id(b) });
+    kids.split(' ').forEach(k => F.addRelationship(t, { personId: id(a), role: 'child', relativeId: id(k), otherParentId: id(b) }));
+  };
+  family('g1', 'g2', 'aunt1 aunt2 dad aunt3');
+  family('g3', 'g4', 'uncle1 mum uncle2');
+  family('h1', 'h2', 'in1 in2 husband in3'); // the family aunt2 married into
+  family('dad', 'mum', 'sis me bro');
+  family('aunt1', 'x1', 'c1 c2');
+  family('aunt2', 'husband', 'c3 c4');
+  family('aunt3', 'x3', 'c5');
+  family('uncle1', 'y1', 'c6 c7');
+  family('uncle2', 'y2', 'c8');
+  family('in1', 'z1', 'far1 far2 far3');
+  family('in3', 'z3', 'far4 far5');
+  const row = (focus: string) => {
+    const { pos } = layoutTree(t, id(focus));
+    assertNoOverlap(t, id(focus));
+    assertLinesClear(t, id(focus));
+    return Object.keys(ids).filter(n => pos[ids[n]].y === pos[ids.me].y).sort((a, b) => pos[ids[a]].x - pos[ids[b]].x);
+  };
+  const near = /^(me|sis|bro|c\d)$/, mine = row('me');
+  const places = mine.flatMap((n, i) => (near.test(n) ? [i] : []));
+  assert.equal(places.length, 11);
+  assert.equal(places[10] - places[0], 10, `someone else stands among them: ${mine.join(' ')}`);
+  // Each parent's side stays on its own side, and brothers and sisters stay in order.
+  assert.deepEqual(mine.filter(n => /^(me|sis|bro)$/.test(n)), ['sis', 'me', 'bro']);
+  const at = (n: string) => Math.sign(mine.indexOf(n) - mine.indexOf('me'));
+  assert.ok(['c1', 'c2', 'c3', 'c4', 'c5'].every(n => at(n) === at('c1')) && ['c6', 'c7', 'c8'].every(n => at(n) === -at('c1')));
+  // Seen from the other family, it's their cousins who stand together.
+  const theirs = row('far1').flatMap((n, i) => (/^(far\d|c3|c4)$/.test(n) ? [i] : []));
+  assert.equal(theirs[theirs.length - 1] - theirs[0], theirs.length - 1);
 });

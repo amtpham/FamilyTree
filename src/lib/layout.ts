@@ -4,6 +4,7 @@
 // 2. Group couples into blocks that move together.
 // 3. Sweep up and down, pulling blocks toward their parents/children without overlap.
 // 4. If lines still cross, try keeping whole branches together, with in-laws' branches beside the couple that joins them.
+//    When one person is looking, build the rows outward from them instead, so close relatives stand together.
 // 5. Give every family room of its own, so its lines stay clear of the neighbours'.
 
 import type { FamilyData } from '../types';
@@ -45,7 +46,8 @@ function elbow(x1: number, y1: number, bus: number, x2: number, y2: number) {
 // Everything the layout depends on. Names, photos and the rest can change without moving anyone.
 export const shapeOf = (tree: FamilyData) => JSON.stringify([tree.people.map(p => [p.id, p.born, p.order]), tree.links]);
 
-export function layoutTree(tree: FamilyData): Layout {
+// With a `focus`, the tree is arranged around that person, nearest relatives first, instead of for the fewest crossings.
+export function layoutTree(tree: FamilyData, focus?: string | null): Layout {
   const pos: Record<string, Point> = {}, paths: Path[] = [], generation: Record<string, number> = {};
   const parents: Record<string, string[]> = {}, children: Record<string, string[]> = {}, partners: Record<string, string[]> = {};
   const couples = new Map<string, { a: string; b: string; married: boolean }>();
@@ -225,17 +227,18 @@ export function layoutTree(tree: FamilyData): Layout {
       }
     }
 
+    // Flip a couple if that puts each partner nearer their own parents.
+    function turn(b: Block) {
+      const before = pullUp(b);
+      if (before.length < 2) return;
+      b.order.reverse(); setOffsets(b);
+      if (spread(pullUp(b)) >= spread(before)) { b.order.reverse(); setOffsets(b); }
+    }
     for (let sweep = 0; sweep < 40; sweep++) {
       const down = sweep % 2 === 0;
       for (const row of down ? rows : [...rows].reverse()) {
         if (down) {
-          // Flip a couple if that puts each partner nearer their own parents.
-          for (const b of row) {
-            const before = pullUp(b);
-            if (before.length < 2) continue;
-            b.order.reverse(); setOffsets(b);
-            if (spread(pullUp(b)) >= spread(before)) { b.order.reverse(); setOffsets(b); }
-          }
+          row.forEach(turn);
         }
         const hasParents = row.some(b => withParents(b).length);
         if (sweep < 24 && down === hasParents) {
@@ -309,10 +312,74 @@ export function layoutTree(tree: FamilyData): Layout {
       visit(start);
       return order;
     }
-    let best = crossings(rows);
+    // Rows built outward from one person: their brothers and sisters, then their parents' brothers and sisters with
+    // their children, and so on, one parent's side to the left and the other's to the right. Families that are only
+    // related by marriage come last, at the ends.
+    function around(id: string) {
+      const ends = { left: rows.map((): Block[] => []), right: rows.map((): Block[] => []) }, seen = new Set<Block>();
+      type Side = keyof typeof ends;
+      const below = (b: Block) => blocksOf(b.order.flatMap(m => down[m]));
+      const age = (b: Block, parent: Block) => Math.min(...b.order.filter(m => up[m].some(p => parent.order.includes(p))).map(m => rank[m]));
+      const put = (b: Block, side: Side) => { seen.add(b); ends[side][gen[b.order[0]] - base].push(b); };
+      // From the middle outward, so on the left the youngest go first.
+      const kidsOf = (b: Block, side: Side) => below(b).filter(k => !seen.has(k)).sort((p, q) => (age(p, b) - age(q, b)) * (side === 'left' ? -1 : 1));
+      const branch = (b: Block, side: Side) => {
+        if (seen.has(b)) return;
+        put(b, side);
+        kidsOf(b, side).forEach(k => branch(k, side));
+      };
+      const size = (b: Block) => { const all = new Set([b]); for (const k of all) below(k).forEach(n => all.add(n)); return all.size; };
+
+      const start = blockOf[up[id][0] ?? id];
+      branch(start, 'right');
+      // One generation further up at a time, on both sides. Until a couple who both have parents, there's only one side.
+      const climb = (b: Block, side?: Side) => {
+        const line = b.order.filter(m => up[m].length);
+        return line.map((m, i) => ({ m, side: side ?? (line.length < 2 ? undefined : i < line.length / 2 ? 'left' as const : 'right' as const) }));
+      };
+      for (let line = climb(start); line.length;) {
+        line = line.flatMap(({ m, side }) => blocksOf(up[m]).filter(b => !seen.has(b)).flatMap(b => {
+          put(b, side ?? 'right');
+          if (side) kidsOf(b, side).forEach(k => branch(k, side));
+          else {
+            // Brothers and sisters are shared out between both sides, which keeps this person in the middle.
+            const kids = kidsOf(b, 'right'), sizes = kids.map(size), half = sizes.reduce((sum, n) => sum + n, 0) / 2;
+            let split = 0;
+            for (let sum = 0; split < kids.length && sum + sizes[split] / 2 < half; split++) sum += sizes[split];
+            kids.slice(0, split).reverse().forEach(k => branch(k, 'left'));
+            kids.slice(split).forEach(k => branch(k, 'right'));
+          }
+          return climb(b, side);
+        }));
+      }
+      for (let count = 0; count < seen.size;) {
+        count = seen.size;
+        for (const side of ['left', 'right'] as const) for (const b of ends[side].flat()) {
+          blocksOf(b.order.flatMap(m => [...up[m], ...partners[m]])).forEach(other => branch(other, side));
+        }
+      }
+      return rows.map((_, i) => [...ends.left[i].reverse(), ...ends.right[i]]);
+    }
+    const centred = focus && ids.includes(focus);
+    if (centred) {
+      around(focus).forEach((row, i) => { rows[i] = row; });
+      for (let sweep = 0; sweep < 24; sweep++) {
+        const down = sweep % 2 === 0;
+        for (const row of down ? rows : [...rows].reverse()) {
+          if (down) row.forEach(turn);
+          settle(row, row.map(b => {
+            const pull = down ? pullUp(b) : pullDown(b);
+            return pull.length ? avg(pull) : b.x;
+          }));
+        }
+      }
+    }
+    let best = centred ? 0 : crossings(rows);
     if (best) {
+      const total = rows.flat().length;
       const tops = rows.flat().filter(b => !b.order.some(m => up[m].length)).sort((a, b) => a.x - b.x).slice(0, 24);
       for (const order of tops.map(walk)) {
+        if (order.flat().length < total) continue; // partners from different generations can be out of its reach
         // Put each partner on their own family's side.
         const place: Record<string, number> = {};
         const flips: Block[] = [];
