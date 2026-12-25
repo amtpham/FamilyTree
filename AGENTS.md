@@ -78,6 +78,7 @@ It's a side project: everything should run on **free plans**. It runs on Cloudfl
 - Brothers and sisters are always level, and parents one row above, however many generations each side has. Only a marriage across generations may bend this; the cards then spread apart so no line runs behind one. Tests cover both.
 - The first time someone opens a shared link, it asks which person they are, or whether to show everyone. The tree is then arranged around them, and opens on their parents, siblings, partner and children, with a "You" mark. It's never asked again; a quiet "Start view" in the corner changes it. Both list everyone, including people who have died. The answer stays in their browser and is never sent anywhere.
 - Arranged around someone, everyone is still there, but in order of closeness: brothers and sisters, then aunts, uncles and cousins, one parent's side on each side, with families only related by marriage at the ends. Those in-laws' lines may be long and cross others. "Everyone" keeps the tidiest order instead. Hiding distant relatives was measured and barely brought cousins closer.
+- With a start view chosen, a profile says under the name who they are to that person: "Anna’s great-aunt". It names the person rather than saying "your", since viewers may pick someone else. Relatives by marriage get "-in-law" (aunt-in-law), a parent's partner who isn't a parent is a stepparent, and anyone further goes through someone in between ("Anna’s sister-in-law’s mother").
 - Editors have the same "Start view", to see what a viewer sees. It starts on everyone, never asks, and is remembered in their browser. Dragging siblings always saves the usual order, not the rearranged one.
 - Every family has its own space: wider gaps between families than between brothers and sisters, and lines that stay clear of the neighbours'. Where lines would cross, whole branches are kept together and an in-law's family is placed beside the couple that joins them, even if that puts someone out of birth order. Long lines run above shorter ones, so they cross a family once rather than once for each child, and a small gap shows that crossing lines don't join.
 - The layout only runs again when something in `shapeOf()` changes, not on every keystroke.
@@ -123,6 +124,7 @@ Wrangler and its Vite plugin are pinned to versions that run on Node 22.14; newe
 | `src/components/TreeScreen.tsx` | The canvas: cards, lines, panning, dragging people |
 | `src/components/PersonPopup.tsx` | Profile, both viewing and editing |
 | `src/lib/family.ts` | Relationship rules. Only `parent` and `spouse` links are stored; the rest is derived |
+| `src/lib/relation.ts` | Who someone is to the person in the start view, in words |
 | `src/lib/layout.ts` | Card positions and connector lines |
 | `src/lib/space.ts` | Spreads cards out while keeping the gaps they need |
 | `src/lib/placement.ts` | Spots around a card, and what a drop means |

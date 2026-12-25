@@ -3,6 +3,7 @@ import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import type { FamilyData, Person, Role } from '../src/types';
 import * as F from '../src/lib/family';
+import { relationTo } from '../src/lib/relation';
 import { layoutTree } from '../src/lib/layout';
 import { fit } from '../src/lib/camera';
 import { familyBox, focusBox, handlesFor, targetAt } from '../src/lib/placement';
@@ -471,4 +472,61 @@ test('search ignores accents, and puts whole names before parts of names', () =>
   assert.deepEqual(found('an'), ['An', 'Anh', 'Thanh', 'Thị Hoàng Lan']);
   assert.equal(found('').length, 5);
   assert.deepEqual(found('hale'), []);
+});
+
+test('a profile says who someone is to the person in the start view', () => {
+  const t = sample();
+  const add = (id: string, first: string, gender: Person['gender'], links: [('parent' | 'spouse'), string, string][]) => {
+    t.people.push({ ...structuredClone(F.person(t, 'iris')), id, first, gender });
+    t.links.push(...links.map(([type, from, to]) => ({ type, from, to })));
+  };
+  const is = (viewer: string, id: string, words: string | null) => assert.equal(relationTo(t, viewer, id), words, `${id} to ${viewer}`);
+  is('anna', 'anna', null);
+  is('anna', 'iris', null); // not connected
+  is('anna', 'thomas', 'Anna’s father');
+  is('anna', 'ruth', 'Anna’s grandmother');
+  is('nora', 'walter', 'Nora’s great-grandfather');
+  is('walter', 'nora', 'Walter’s great-granddaughter');
+  is('anna', 'ben', 'Anna’s brother');
+  is('anna', 'chris', 'Anna’s husband');
+  is('anna', 'margaret', 'Anna’s aunt');
+  is('anna', 'priya', 'Anna’s aunt-in-law');
+  is('priya', 'anna', 'Priya’s niece-in-law');
+  is('nora', 'daniel', 'Nora’s great-uncle');
+  is('daniel', 'theo', 'Daniel’s great-nephew');
+  is('anna', 'maya', 'Anna’s cousin');
+  is('nora', 'maya', 'Nora’s cousin once removed');
+  is('chris', 'maya', 'Chris’s cousin-in-law');
+  is('chris', 'sofia', 'Chris’s mother-in-law');
+  is('sofia', 'chris', 'Sofia’s son-in-law');
+  is('chris', 'ben', 'Chris’s brother-in-law');
+  is('priya', 'thomas', 'Priya’s brother-in-law'); // her husband's sister's husband
+  is('claire', 'george', 'Claire’s stepfather');
+  is('george', 'claire', 'George’s stepdaughter');
+  is('claire', 'owen', 'Claire’s brother');
+  is('walter', 'elena', 'Walter’s daughter-in-law’s mother');
+  is('claire', 'sofia', 'Claire’s aunt-in-law');
+  is('claire', 'daniel', 'Claire’s aunt-in-law’s brother');
+
+  add('wes', 'Wes', 'male', [['spouse', 'wes', 'maya']]);
+  add('wen', 'Wen', 'female', [['parent', 'wen', 'wes']]);
+  is('nora', 'wes', 'Nora’s cousin-in-law once removed');
+  is('nora', 'wen', 'Mother of Nora’s cousin-in-law once removed');
+  add('kit', 'Kit', 'female', [['parent', 'maya', 'kit']]);
+  is('nora', 'kit', 'Nora’s second cousin');
+  add('sam', 'Sam', 'female', [['parent', 'george', 'sam']]);
+  is('claire', 'sam', 'Claire’s stepsister');
+
+  // Without a gender, or a word for theirs, it stays neutral.
+  F.person(t, 'margaret').gender = 'nonbinary';
+  F.person(t, 'anna').gender = '';
+  F.person(t, 'priya').gender = '';
+  is('ben', 'margaret', 'Ben’s parent’s sibling');
+  is('nora', 'margaret', 'Nora’s grandparent’s sibling');
+  is('margaret', 'anna', 'Margaret’s sibling’s child');
+  is('ben', 'anna', 'Ben’s sibling');
+  is('ben', 'priya', 'Ben’s uncle’s spouse');
+
+  F.person(t, 'ben').first = F.person(t, 'ben').last = '';
+  is('ben', 'anna', null); // nobody to name
 });

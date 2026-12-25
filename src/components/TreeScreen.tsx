@@ -353,7 +353,7 @@ export default function TreeScreen({ tree, selected, finds, onSelect, canEdit, v
         )}
       </div>
       {chosen && !carry && box && camera && stageSize && (
-        <PersonPopup key={chosen.id} tree={tree} person={chosen} canEdit={canEdit} onClose={close} onJump={onSelect} area={stageSize}
+        <PersonPopup key={chosen.id} tree={tree} person={chosen} canEdit={canEdit} viewer={viewer && pos[viewer] ? viewer : null} onClose={close} onJump={onSelect} area={stageSize}
           beside={{ left: camera.x + box.left * camera.k, right: camera.x + box.right * camera.k, top: camera.y + pos[chosen.id].y * camera.k }} />
       )}
     </main>

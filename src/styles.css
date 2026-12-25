@@ -166,6 +166,7 @@ hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 0; }
 .hero .avatar { --size: 104px; }
 .hero h2 { width: 100%; font-size: 22px; margin-top: 8px; overflow-wrap: anywhere; }
 .work { width: 100%; color: var(--muted); }
+.relation { width: 100%; margin-top: -4px; font-weight: 500; color: var(--accent-dark); overflow-wrap: anywhere; }
 .portrait { border: 0; padding: 0; background: none; border-radius: 50%; cursor: zoom-in; }
 .add-portrait { position: relative; border: 0; padding: 0; border-radius: 50%; background: none; font: inherit; cursor: pointer; }
 .add-portrait > span:last-child { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 50%; font-size: 14px; font-weight: 500; color: var(--accent-dark); }

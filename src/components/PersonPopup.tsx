@@ -1,8 +1,9 @@
-import { type CSSProperties, type FocusEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type CSSProperties, type FocusEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { clamp, POPUP_GAP, POPUP_WIDTH, type Size } from '../lib/camera';
 import {
   deletePerson, displayName, fullName, isBlank, relativesOf, removeRelationship, ROLE_NAMES, roleName, ROLES, shortName, updatePerson, yearsNote,
 } from '../lib/family';
+import { relationTo } from '../lib/relation';
 import { readGender } from '../lib/treeData';
 import type { Gender, Kind, Person, PersonFields, Tree } from '../types';
 import { useUi } from '../ui';
@@ -17,19 +18,21 @@ interface Props {
   onClose: () => void;
   onJump: (personId: string) => void; // opens a relative instead
   canEdit: boolean;
+  viewer: string | null; // who the tree is arranged around, if anyone
 }
 
 type Part = 'nickname' | 'years' | 'birthplace' | 'home' | 'work' | 'bio';
 
 // A person's profile. Viewers and editors see the same page; for editors the text can be
 // typed over, and chips underneath offer whatever is still missing.
-export default function PersonPopup({ tree, person: p, beside, area, onClose, onJump, canEdit }: Props) {
+export default function PersonPopup({ tree, person: p, beside, area, onClose, onJump, canEdit, viewer }: Props) {
   const ui = useUi();
   const ref = useRef<HTMLElement>(null);
   const [height, setHeight] = useState(0);
   const [opened, setOpened] = useState<Part | null>(null); // a part kept on show while it's being filled in
   const [viewing, setViewing] = useState(false); // the main picture, enlarged
   const photos = useAddPhotos(p);
+  const relation = useMemo(() => viewer && relationTo(tree, viewer, p.id), [tree, viewer, p.id]);
   const startsBlank = useRef(canEdit && !fullName(p, tree)).current;
 
   useLayoutEffect(() => {
@@ -97,6 +100,7 @@ export default function PersonPopup({ tree, person: p, beside, area, onClose, on
               value={p[part]} autoFocus={startsBlank && i === 0} onSave={v => save({ [part]: v })} />
           ))
           : displayName(p, tree)}</h2>
+        {relation && <div className="relation">{relation}</div>}
         {canEdit && <RoleQuestion tree={tree} person={p} onPick={gender => save(readGender(gender))} />}
         {shows('work') && <div className="work" {...holding('work')}>{text('Occupation', p.occupation, 'What do they do?', v => save({ occupation: v }), { autoFocus: !filled.work })}</div>}
       </div>
