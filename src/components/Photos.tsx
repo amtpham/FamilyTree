@@ -3,14 +3,15 @@ import {
 } from '@dnd-kit/core';
 import { rectSortingStrategy, SortableContext, sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { type ChangeEvent, useContext, useRef, useState } from 'react';
-import { addPhotos, movePhoto, removePhoto, shortName } from '../lib/family';
+import { useContext, useState } from 'react';
+import { addPhotos, movePhoto, removePhoto, replacePhoto, shortName } from '../lib/family';
 import { PhotoAccess, type PhotoSize, savePhoto, usePhotoUrl } from '../lib/photos';
 import { updateTree } from '../lib/store';
 import type { Person, Photo } from '../types';
 import { errorText, useUi } from '../ui';
 import Character from './Character';
 import { Dialog } from './Form';
+import PhotoDialog, { CropDialog, type PickedPhoto } from './PhotoDialog';
 
 // Someone's main picture, or a drawn character once they have a name. Decorative: their name is always next to it.
 export function Avatar({ person }: { person: Person }) {
@@ -27,22 +28,19 @@ function PhotoImage({ photo, alt, size }: { photo: Photo; alt: string; size: Pho
   return url ? <img src={url} alt={alt} draggable={false} /> : null;
 }
 
-// Picking and saving photos. Render `input` once, and call `pick` to open the file chooser.
+// Picking and saving photos. Render `dialog` once, and call `pick` to open it.
 export function useAddPhotos(person: Person) {
   const ui = useUi();
   const access = useContext(PhotoAccess);
-  const input = useRef<HTMLInputElement>(null);
+  const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  async function add(e: ChangeEvent<HTMLInputElement>) {
-    const files = [...(e.target.files ?? [])];
-    e.target.value = ''; // so the same file can be picked again
-    if (!files.length) return;
+  async function add(picked: PickedPhoto[]) {
     setBusy(true);
-    const results = await Promise.allSettled(files.map(f => savePhoto(f, access)));
+    const results = await Promise.allSettled(picked.map(({ file, crop }) => savePhoto(file, access, { crop })));
     setBusy(false);
     const saved = results.flatMap(r => (r.status === 'fulfilled' ? [r.value] : []));
-    const failed = files.filter((_, i) => results[i].status === 'rejected').map(f => f.name);
+    const failed = picked.filter((_, i) => results[i].status === 'rejected').map(p => p.file.name);
     const reasons = new Set(results.flatMap(r => (r.status === 'rejected' ? [errorText(r.reason)] : [])));
     try {
       if (saved.length) updateTree(t => addPhotos(t, person.id, saved));
@@ -54,8 +52,8 @@ export function useAddPhotos(person: Person) {
 
   return {
     busy,
-    pick: () => input.current?.click(),
-    input: <input ref={input} type="file" accept="image/*" multiple hidden onChange={add} />,
+    pick: () => setPicking(true),
+    dialog: picking && <PhotoDialog hasMain={person.photos.length > 0} onAdd={add} onClose={() => setPicking(false)} />,
   };
 }
 
@@ -145,6 +143,7 @@ export function PhotoViewer({ name, person, startAt = 0, canEdit, onClose }: {
 }) {
   const ui = useUi();
   const [at, onMove] = useState(startAt);
+  const [cropping, setCropping] = useState(false);
   const count = person.photos.length, index = Math.min(at, count - 1), photo = person.photos[index];
   const step = (by: number) => onMove((index + by + count) % count);
 
@@ -153,8 +152,14 @@ export function PhotoViewer({ name, person, startAt = 0, canEdit, onClose }: {
     if (count === 1) onClose();
   }
 
+  if (cropping) {
+    return <CropDialog key="crop" photo={photo} isMain={index === 0} onClose={() => setCropping(false)} onSave={cropped => {
+      ui.changeWithUndo(t => replacePhoto(t, person.id, photo.id, cropped), () => 'Photo cropped');
+      onClose(); // so the message with Undo can be reached
+    }} />;
+  }
   return (
-    <Dialog title={name} onClose={onClose} wide>
+    <Dialog key="view" title={name} onClose={onClose} wide>
       <div className="viewer" onKeyDown={e => {
         if (e.key === 'ArrowLeft') step(-1);
         if (e.key === 'ArrowRight') step(1);
@@ -169,6 +174,7 @@ export function PhotoViewer({ name, person, startAt = 0, canEdit, onClose }: {
             </div>
           )}
           {canEdit && <button className="btn quiet danger" onClick={remove}>Remove photo</button>}
+          {canEdit && <button className="btn" onClick={() => setCropping(true)}>Crop</button>}
           {canEdit && index > 0 && (
             <button className="btn" onClick={() => {
               ui.changeWithUndo(t => movePhoto(t, person.id, photo.id, 0), () => 'Main picture changed');

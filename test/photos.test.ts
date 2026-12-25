@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import { afterAll, beforeAll, test } from 'vitest';
 import { newCode } from '../src/lib/code';
+import { cropOf, MAX_ZOOM, moveCrop, WHOLE } from '../src/lib/crop';
+import { replacePhoto } from '../src/lib/family';
 import { sampleTree } from './sampleFamily';
 import { jpegSize, MAX_BYTES, MAX_TOTAL_BYTES, PHOTOS_PER_TREE, shrinkToFit, STORED_PER_TREE } from '../src/lib/photoRules';
 import { cleanTree } from '../src/lib/treeData';
@@ -150,4 +152,27 @@ test('jpeg headers are read from the bytes', () => {
   assert.deepEqual(jpegSize(jpeg(1400, 900)), { width: 1400, height: 900 });
   assert.equal(jpegSize(new Uint8Array([0xff, 0xd8])), null);
   assert.equal(jpegSize(new TextEncoder().encode('<svg onload="alert(1)">')), null);
+});
+
+test('a crop has the shape asked for and never leaves the photo', () => {
+  const wide = { width: 1600, height: 900 }, tall = { width: 900, height: 1600 };
+  assert.deepEqual(cropOf(wide, 16 / 9, WHOLE), { x: 0, y: 0, width: 1, height: 1 });
+  for (const image of [wide, tall]) for (const zoom of [1, 2.5, MAX_ZOOM]) for (const [x, y] of [[.5, .5], [-3, .2], [9, 9]]) {
+    const crop = cropOf(image, 1, { x, y, zoom });
+    assert.ok(Math.abs(crop.width * image.width - 900 / zoom) < 1e-6 && Math.abs(crop.height * image.height - 900 / zoom) < 1e-6);
+    assert.ok(crop.x >= 0 && crop.y >= 0 && crop.x + crop.width <= 1 + 1e-9 && crop.y + crop.height <= 1 + 1e-9);
+  }
+  // Dragging far past an edge, then back a little, moves straight away.
+  const edge = moveCrop(wide, 1, WHOLE, { x: 5 }), back = moveCrop(wide, 1, edge, { x: -.1 });
+  assert.ok(Math.abs(edge.x - back.x - .1) < 1e-9);
+  assert.equal(moveCrop(wide, 1, WHOLE, { zoom: 99 }).zoom, MAX_ZOOM);
+  assert.equal(moveCrop(wide, 1, WHOLE, { zoom: .1 }).zoom, 1);
+});
+
+test('a cropped photo takes the old one’s place', () => {
+  const tree = sampleTree(), [someone, other] = tree.people;
+  someone.photos = [{ id: 'main' }, { id: 'second' }];
+  replacePhoto(tree, someone.id, 'main', { id: 'cropped' });
+  assert.deepEqual(someone.photos, [{ id: 'cropped' }, { id: 'second' }]);
+  assert.throws(() => replacePhoto(tree, other.id, 'main', { id: 'x' }), /removed/);
 });

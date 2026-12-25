@@ -2,6 +2,7 @@
 import { createContext, useContext, useEffect, useSyncExternalStore } from 'react';
 import type { Photo, Tree } from '../types';
 import * as api from './api';
+import type { Crop } from './crop';
 import { newId } from './family';
 import { MAX_ORIGINAL, MAX_SIDE, MAX_THUMB_BYTES, shrinkToFit, TARGET_BYTES, THUMB_SIDE } from './photoRules';
 
@@ -52,22 +53,33 @@ export function usePhotoUrl(photo: Photo | undefined, size: PhotoSize) {
   return url ?? thumb;
 }
 
+// The photo itself at full size, for cropping. Never the thumbnail.
+export async function fullPhoto(access: api.Access | null, id: string): Promise<Blob> {
+  const url = urls.get(`full:${id}`);
+  if (url) return (await fetch(url)).blob();
+  if (!access) throw new Error('That photo isn’t available.');
+  const blob = await api.loadPhoto(access, id, 'full');
+  keep(id, 'full', blob);
+  return blob;
+}
+
 // ---- Adding
 
 // Redrawing a photo also drops hidden data such as GPS location.
-async function shrink(original: Blob) {
+async function shrink(original: Blob, crop: Crop = { x: 0, y: 0, width: 1, height: 1 }) {
   if (original.size > MAX_ORIGINAL) throw new Error('Photos can be up to 30 MB.');
   const image = await createImageBitmap(original).catch(() => { throw new Error('Try a JPG or PNG.'); });
+  const width = image.width * crop.width, height = image.height * crop.height;
   async function encode(side: number, quality: number) {
-    const scale = Math.min(1, side / Math.max(image.width, image.height));
+    const scale = Math.min(1, side / Math.max(width, height));
     const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(image.width * scale));
-    canvas.height = Math.max(1, Math.round(image.height * scale));
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
     const ctx = canvas.getContext('2d')!;
     ctx.fillStyle = '#fff'; // JPEG has no transparency
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    ctx.drawImage(image, image.width * crop.x, image.height * crop.y, width, height, 0, 0, canvas.width, canvas.height);
     const blob = await new Promise<Blob | null>(done => canvas.toBlob(done, 'image/jpeg', quality));
     if (!blob) throw new Error('Try a different photo.');
     return blob;
@@ -95,9 +107,9 @@ async function upload(code: string, id: string, full: Blob, thumb: Blob) {
   }
 }
 
-export function savePhoto(original: Blob, access: api.Access | null, id = newId()): Promise<Photo> {
+export function savePhoto(original: Blob, access: api.Access | null, { id = newId(), crop }: { id?: string; crop?: Crop } = {}): Promise<Photo> {
   return inTurn(async () => {
-    const { full, thumb } = await shrink(original);
+    const { full, thumb } = await shrink(original, crop);
     if (access && 'code' in access) await upload(access.code, id, full, thumb);
     keep(id, 'full', full);
     keep(id, 'thumb', thumb);
@@ -138,7 +150,7 @@ export async function moveOldPhotos(code: string, tree: Tree) {
     const uploaded = new Set((await api.listPhotos(code)).ids);
     let failed = 0, reason = '';
     for (const id of wanted.filter(w => !uploaded.has(w))) {
-      try { await savePhoto(await finished<Blob>(photos().get(id)), { code }, id); }
+      try { await savePhoto(await finished<Blob>(photos().get(id)), { code }, { id }); }
       catch (err) { failed++; reason = (err as Error).message; }
     }
     if (failed) throw new Error(`${failed} of your photos ${failed === 1 ? 'is' : 'are'} still only on this device. ${reason}`);

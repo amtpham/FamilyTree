@@ -277,6 +277,26 @@ hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 0; }
 .viewer-image img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .viewer .extra { display: flex; align-items: center; gap: 10px; }
 
+/* Adding photos */
+.drop-zone { display: grid; justify-items: center; gap: 2px; padding: 30px 16px; border: 2px dashed var(--edge); border-radius: 16px; background: none; font: inherit; color: inherit; cursor: pointer; }
+.drop-zone:hover, .drop-zone.over { background: var(--soft); }
+.drop-zone.over { border-color: var(--accent); }
+.drop-zone > * { pointer-events: none; }
+.drop-zone svg { width: 40px; height: 40px; margin-bottom: 6px; fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.drop-zone strong { font-weight: 600; }
+.drop-zone small, .paste small { font-size: 14px; font-weight: 400; color: var(--muted); }
+.paste small { margin-left: 6px; }
+@media (hover: none) { dialog .for-mouse { display: none; } }
+.cropper { display: grid; gap: 12px; }
+.crop-area { position: relative; height: min(320px, 44dvh); border-radius: 12px; overflow: hidden; overflow: clip; background: #2b2522; touch-action: none; user-select: none; -webkit-touch-callout: none; cursor: grab; }
+.crop-area:active { cursor: grabbing; }
+.crop-area img { position: absolute; max-width: none; }
+.crop-frame { position: absolute; display: grid; place-items: center; border-radius: 3px; box-shadow: 0 0 0 2px #fff, 0 0 0 1000px rgb(30 24 21 / .62); pointer-events: none; }
+.crop-frame span { aspect-ratio: 1; border-radius: 50%; border: 1.5px dashed rgb(255 255 255 / .9); }
+.crop-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; }
+.crop-tools label { flex: 1 1 180px; display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--muted); }
+.crop-tools input { padding: 0; border: 0; background: none; accent-color: var(--accent); }
+
 /* Choosing a look */
 .look { display: grid; grid-template-columns: 150px 1fr; gap: 24px; align-items: start; }
 .look-now { position: sticky; top: 0; display: grid; justify-items: center; }

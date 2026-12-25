@@ -65,6 +65,7 @@ It's a side project: everything should run on **free plans**. It runs on Cloudfl
 **Photos**
 - Every card shows a main picture. Without one, a drawn character is used (liked: cozy and welcoming). Characters avoid skin tones on purpose. Never guess a gender: show a plain silhouette until one is set. Nonbinary people get the more androgynous hairstyles, and no beards.
 - Characters can be edited ("Edit look"): hair, expression, glasses, facial hair and clothes, with every option open to everyone. Only what's chosen is stored (`look`); the rest stays automatic, so hair still goes grey. Never rename or remove an option in `Character.tsx`, because the names are saved in trees.
+- Adding photos opens a small dialog: choose, drag in or paste (a button, or Ctrl+V). Then each photo can be cropped. The first one, which becomes the main picture, starts as a square with a circle showing what the card will use; others start whole. With several, "Skip cropping" keeps the rest whole. Only the cropped part is uploaded, so the rest can't be brought back later. Photos already in a tree have a Crop button in the enlarged view; the cropped copy takes the old one's place, and Undo brings it back.
 - Albums support adding, removing (X on hover, or in the enlarged view) and drag to reorder. The first photo is the main one.
 
 **Reading the tree**
@@ -89,7 +90,7 @@ It's a side project: everything should run on **free plans**. It runs on Cloudfl
 
 ## Still open
 
-- Photo captions, cropping the main picture, full dates instead of years.
+- Photo captions, full dates instead of years.
 - Remarriage and half-siblings: held for a later release. Two partners per person already draws cleanly (`MAX_PARTNERS` in `family.ts`), but first make "+ Parent" ask which partner, and leave children unticked when adding a second partner.
 - A person can have at most two parents; adoptive and step-parents aren't modelled.
 
@@ -124,6 +125,7 @@ Wrangler and its Vite plugin are pinned to versions that run on Node 22.14; newe
 | `src/styles.css`, `src/theme.ts` | The look, and switching between light and dark |
 | `src/lib/store.ts` | The open tree: saving, conflicts, codes and sharing |
 | `src/lib/photos.ts`, `photoRules.ts` | Shrinking, uploading and showing photos; the limits |
+| `src/components/PhotoDialog.tsx`, `src/lib/crop.ts` | Choosing, pasting and cropping photos |
 | `src/lib/treeData.ts`, `code.ts` | What a saved tree and a code look like; used by the app and the Worker |
 | `worker/index.ts`, `worker/photos.ts` | The API; photo storage and cleanup |
 | `migrations/`, `migrations-photos/` | Tables for the two databases |

@@ -143,7 +143,7 @@ export default function PersonPopup({ tree, person: p, beside, area, onClose, on
 
       {canEdit && (
         <>
-          {photos.input}
+          {photos.dialog}
           {!isBlank(p) && chips.length > 0 && (
             <div className="chips">
               {chips.map(([part, label]) => <button key={part} className="chip" onClick={() => setOpened(part)}>+ {label}</button>)}

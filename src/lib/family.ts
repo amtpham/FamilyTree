@@ -143,6 +143,12 @@ export function removePhoto(tree: FamilyData, id: string, photoId: string) {
   const p = person(tree, id);
   p.photos = p.photos.filter(x => x.id !== photoId);
 }
+// Keeps its place, so a cropped main picture stays the main picture.
+export function replacePhoto(tree: FamilyData, id: string, photoId: string, photo: Photo) {
+  const p = person(tree, id);
+  if (!p.photos.some(x => x.id === photoId)) throw new Error('That photo has been removed.');
+  p.photos = p.photos.map(x => (x.id === photoId ? photo : x));
+}
 // Deletes someone. If their relatives are only connected through them, a blank card takes their place,
 // so nobody drifts apart; deleting that one removes it for good. Returns whether a blank card was left.
 export function deletePerson(tree: FamilyData, id: string): boolean {
