@@ -310,15 +310,19 @@ test('a real parent takes over a blank one', () => {
   assert.deepEqual([F.parentsOf(t, a), F.parentsOf(t, b)], [[mum, dad], [mum]]);
 });
 
-test('one partner each, but trees that already have more still work', () => {
+test('a second partner is only added on purpose', () => {
   const t = sample(), extra = F.addPerson(t, { first: 'Extra' });
-  assert.throws(() => F.addRelationship(t, { personId: 'anna', role: 'spouse', relativeId: extra }), /Anna already has a partner, Chris/);
-  assert.throws(() => F.addRelationship(t, { personId: extra, role: 'spouse', relativeId: 'anna' }), /already has a partner/);
-  // A second parent for Kit can only be Anna's partner, so that's who gets linked.
+  assert.throws(() => F.movePerson(t, extra, 'anna', 'spouse'), /Anna already has a partner, Chris/); // dragging
+  assert.throws(() => F.movePerson(t, 'anna', extra, 'spouse'), /already has a partner/);
+  // Kit's other parent may be Anna's partner, or someone else.
   const kit = F.addPerson(t, { first: 'Kit' });
   F.addRelationship(t, { personId: 'anna', role: 'child', relativeId: kit });
-  assert.throws(() => F.addRelationship(t, { personId: kit, role: 'parent', relativeId: extra }), /already has a partner/);
-  assert.deepEqual([F.addRelative(t, kit, 'parent', {}).id, F.parentsOf(t, kit)], ['chris', ['anna', 'chris']]);
+  assert.deepEqual(F.parentChoices(t, kit).map(p => p.id), ['chris']);
+  const other = structuredClone(t);
+  F.addRelationship(other, { personId: kit, role: 'mother', relativeId: extra });
+  assert.deepEqual([F.parentsOf(other, kit), F.partnersOf(other, 'anna')], [['anna', extra], ['chris', extra]]);
+  F.addRelative(t, kit, 'parent', { relativeId: 'chris' });
+  assert.deepEqual([F.parentsOf(t, kit), F.parentChoices(t, kit)], [['anna', 'chris'], []]);
   t.links.push({ type: 'spouse', from: 'margaret', to: extra });
   assertNoOverlap(t);
   F.addRelationship(t, { personId: 'margaret', role: 'child', relativeId: F.addPerson(t, {}), otherParentId: extra });
@@ -529,4 +533,21 @@ test('a profile says who someone is to the person in the start view', () => {
 
   F.person(t, 'ben').first = F.person(t, 'ben').last = '';
   is('ben', 'anna', null); // nobody to name
+});
+
+test('children from an earlier relationship can have their own second parent', () => {
+  const t = empty(), id = (first: string) => t.people.find(p => p.first === first)?.id ?? F.addPerson(t, { first });
+  for (const c of ['Ed', 'Flo', 'Gus', 'Hal']) F.addRelationship(t, { personId: id('Dad'), role: 'child', relativeId: id(c), otherParentId: id('Wife') });
+  for (const c of ['Ana', 'Bob']) F.addRelationship(t, { personId: id('Dad'), role: 'child', relativeId: id(c) });
+  assert.deepEqual([F.parentChoices(t, id('Ana')), F.onlySharing(t, id('Ana'))].map(l => l.map(p => p.first)), [['Wife'], ['Bob']]);
+  const { id: mum, parentOf } = F.addRelative(t, id('Ana'), 'parent', {});
+  assert.deepEqual(parentOf, ['Ana', 'Bob']);
+  assert.deepEqual(F.childrenOf(t, mum), [id('Ana'), id('Bob')]);
+  assert.deepEqual(F.childrenOf(t, id('Wife')).length, 4);
+  // A third relationship, too.
+  F.addRelationship(t, { personId: id('Dad'), role: 'child', relativeId: id('Cy') });
+  assert.equal(F.parentChoices(t, id('Cy')).length, 2);
+  F.addRelative(t, id('Cy'), 'parent', {});
+  for (const focus of [undefined, id('Ana'), id('Ed'), id('Cy')]) assertNoOverlap(t, focus);
+  assertLinesClear(t);
 });

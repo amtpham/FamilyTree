@@ -190,7 +190,9 @@ export function movePhoto(tree: FamilyData, id: string, photoId: string, index: 
   if (from >= 0) photos.splice(index, 0, ...photos.splice(from, 1));
 }
 
-export const MAX_PARTNERS = 1; // including anyone they share a child with. Trees from before this limit may hold more.
+// Including anyone they share a child with. Only the quick ways to add a partner stop here, so nobody gets a second one by
+// accident. Choosing another parent for a child, or "Link someone", can go past it: people remarry.
+export const MAX_PARTNERS = 1;
 function partnerProblem(tree: FamilyData, a: string, b: string): string | null {
   if (partnersOf(tree, a).includes(b)) return null;
   const full = [a, b].find(id => partnersOf(tree, id).length >= MAX_PARTNERS);
@@ -206,7 +208,7 @@ function parentProblem(tree: FamilyData, parentId: string, childId: string): str
   if (parents.length >= 2) return `${firstName(child)} already has two parents. Remove one first.`;
   if (isAncestor(tree, childId, parentId)) return `${firstName(parent)} is a descendant of ${firstName(child)}, so can’t also be a parent.`;
   if (spousesOf(tree, childId).includes(parentId)) return `${firstName(parent)} is ${firstName(child)}’s spouse, so can’t also be a parent.`;
-  return parents.length ? partnerProblem(tree, parents[0], parentId) : null;
+  return null;
 }
 
 // Links a parent and child. A real parent takes over a blank one, along with that card's other ties.
@@ -240,8 +242,6 @@ function addSpouseLink(tree: FamilyData, a: string, b: string) {
   if (a === b) throw new Error('Someone can’t be their own spouse.');
   if (spousesOf(tree, a).includes(b)) throw new Error(`${firstName(pa)} and ${firstName(pb)} are already spouses.`);
   if (isAncestor(tree, a, b) || isAncestor(tree, b, a)) throw new Error(`${firstName(pa)} and ${firstName(pb)} are in a direct parent–child line, so can’t be spouses.`);
-  const problem = partnerProblem(tree, a, b);
-  if (problem) throw new Error(problem);
   tree.links.push({ type: 'spouse', from: a, to: b });
 }
 
@@ -280,20 +280,25 @@ export function addRelationship(tree: FamilyData, { personId, role, relativeId, 
   if (gender && !rel.gender) rel.gender = gender;
 }
 
+// The first parent's partners, any of whom could be the missing second one. It could also be someone new.
+export function parentChoices(tree: FamilyData, id: string): Person[] {
+  const parents = parentsOf(tree, id);
+  return parents.length === 1 ? partnersOf(tree, parents[0]).filter(p => !parentProblem(tree, p, id)).map(p => person(tree, p)) : [];
+}
+// Brothers and sisters who also have that one parent and no other. They almost always share the missing one too.
+export function onlySharing(tree: FamilyData, id: string): Person[] {
+  const parents = parentsOf(tree, id);
+  return parents.length === 1 ? siblingsOf(tree, id).filter(s => parentsOf(tree, s).length === 1).map(s => person(tree, s)) : [];
+}
+
 // Puts someone in a spot next to `personId`: a new blank person, or `relativeId` if they're already here.
 // Also returns the names of the children a new parent was given.
 export function addRelative(tree: FamilyData, personId: string, role: Role, { relativeId, otherParentId }: { relativeId?: string; otherParentId?: string }) {
-  // Brothers and sisters who share the only known parent almost always share the missing one too.
-  const [parent, second] = parentsOf(tree, personId);
-  const siblings = parent && !second ? childrenOf(tree, parent).filter(c => c !== personId && parentsOf(tree, c).length === 1) : [];
-  // If that parent has a partner, only the partner can be the missing one.
-  const partners = parent && !second ? partnersOf(tree, parent) : [];
-  const existing = relativeId ?? (role === 'parent' && partners.length === 1 ? partners[0] : undefined);
-  const id = existing ?? addPerson(tree, {});
+  const kids = role === 'parent' && !relativeId ? onlySharing(tree, personId).map(p => p.id) : [];
+  const id = relativeId ?? addPerson(tree, {});
   addRelationship(tree, { personId, role, relativeId: id, otherParentId });
-  const kids = role === 'parent' && !existing ? siblings : [];
   kids.forEach(c => addParentLink(tree, id, c));
-  return { id, isNew: !existing, parentOf: [personId, ...kids].map(c => firstName(person(tree, c))) };
+  return { id, parentOf: [personId, ...kids].map(c => firstName(person(tree, c))) };
 }
 
 // After two people become partners: each one's children who have no second parent, so could be the other's too.
@@ -311,6 +316,8 @@ export function linkChildren(tree: FamilyData, parentId: string, childIds: strin
 // their old parents; as a partner or parent they keep the ties they have. Their own partner and
 // children always come with them.
 export function movePerson(tree: FamilyData, id: string, targetId: string, spot: Kind, otherParentId?: string) {
+  const problem = spot === 'spouse' && partnerProblem(tree, targetId, id);
+  if (problem) throw new Error(problem);
   const joining = spot === 'child' ? [targetId, otherParentId].filter(p => p !== undefined) : spot === 'sibling' ? parentsOf(tree, targetId) : [];
   if (joining.length) {
     if ([...joining].sort().join() === parentsOf(tree, id).sort().join()) throw new Error(`${firstName(person(tree, id))} is already here`);

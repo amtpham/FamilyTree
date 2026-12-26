@@ -1,6 +1,6 @@
 import { type CSSProperties, type MouseEvent, type PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { type Camera, clamp, COMFORTABLE, fit, frame, roomBeside, type Size, zoomAt } from '../lib/camera';
-import { addPerson, addRelative, arrangeSiblings, displayName, findPerson, fullName, isBlank, lifespan, movePerson, nicknamesOf, parentsOf, partnersOf, siblingsOf } from '../lib/family';
+import { addPerson, addRelative, arrangeSiblings, displayName, findPerson, fullName, isBlank, lifespan, movePerson, nicknamesOf, parentChoices, parentsOf, partnersOf, siblingsOf } from '../lib/family';
 import { type Layout, layoutTree, type Path, shapeOf } from '../lib/layout';
 import { familyBox, focusBox, handleScale, handlesFor, SPOT_LABEL, type Spot, type Target, targetAt } from '../lib/placement';
 import type { Tree } from '../types';
@@ -131,10 +131,10 @@ export default function TreeScreen({ tree, selected, finds, onSelect, canEdit, v
   // ---------- adding people ----------
   // Adds a blank person in a spot next to `id`, and opens them.
   function place(id: string, spot: Spot, otherParentId?: string) {
+    if (spot === 'parent' && parentChoices(tree, id).length) return ui.openDialog({ type: 'parent', personId: id });
     try {
-      let added = { id: '', isNew: true, parentOf: [] as string[] };
+      let added = { id: '', parentOf: [] as string[] };
       ui.changeWithUndo(t => { added = addRelative(t, id, spot, { otherParentId }); }, () => (
-        !added.isNew ? `${displayName(findPerson(tree, added.id)!, tree)} is now ${added.parentOf[0]}’s parent` :
         spot === 'parent' && added.parentOf.length > 1 ? `Parent added for ${added.parentOf.join(' and ')}` : `${SPOT_LABEL[spot]} added`));
       onSelect(added.id);
     } catch (err) { ui.notify(errorText(err)); }

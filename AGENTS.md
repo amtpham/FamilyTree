@@ -27,9 +27,9 @@ It's a side project: everything should run on **free plans**. It runs on Cloudfl
 - Adding someone places a blank circle straight away, and it grows into a card as details are filled in.
 - People are added with the + buttons around a card, or by dragging "Add someone" onto the tree.
 - Existing members can be dragged too. As a child or sibling they leave their old parents; as a partner or parent they keep existing ties. Their partner and children come with them. Dropping beside a sibling changes the order.
-- When two people become partners, by any route, the app asks at once which children they share. Only children with one parent are listed, all ticked unless both people have some (probably a stepfamily), and one Undo covers both steps.
-- One partner per person, counting anyone they share a child with. Trees from before this limit keep any extra partners.
-- A child has at most two parents. If one parent already has a partner, "+ Parent" links that partner.
+- When two people become partners, by any route, the app asks at once which children they share. Only children with one parent are listed, all ticked unless both people have some or either already had a partner (probably a stepfamily), and one Undo covers both steps.
+- The quick ways to add a partner (+ Partner, dragging beside someone) allow one per person, counting anyone they share a child with, so nobody gets a second by accident. People do remarry, so choosing another parent for a child, or "Link someone", can go past that.
+- A child has at most two parents. If one parent already has a partner, "+ Parent" asks whether it's them or someone else. It used to link the partner without asking, which left half-brothers and half-sisters impossible to add. A new parent is also given to brothers and sisters who only have that one parent, and the dialog names them.
 - A real parent takes over a blank one. Deleting someone who holds relatives together leaves a blank card; deleting that removes it for good.
 - Unlikely years get a gentle note in the editor's profile popup, never a block.
 - Changes are undoable from a message instead of asking for confirmation.
@@ -97,7 +97,7 @@ It's a side project: everything should run on **free plans**. It runs on Cloudfl
 ## Still open
 
 - Photo captions, full dates instead of years.
-- Remarriage and half-siblings: held for a later release. Two partners per person already draws cleanly (`MAX_PARTNERS` in `family.ts`), but first make "+ Parent" ask which partner, and leave children unticked when adding a second partner.
+- A quick way to add a second partner who has no children in the tree. For now, add them on their own and use "Link someone".
 - A person can have at most two parents; adoptive and step-parents aren't modelled.
 
 ## Working on it

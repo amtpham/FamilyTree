@@ -1,5 +1,5 @@
 import { type SubmitEvent, useState } from 'react';
-import { childrenToShare, displayName, findPerson, fullName, lifespan, linkChildren } from '../lib/family';
+import { childrenToShare, displayName, findPerson, fullName, lifespan, linkChildren, partnersOf } from '../lib/family';
 import type { Tree } from '../types';
 import { errorText, useUi } from '../ui';
 import { Dialog } from './Form';
@@ -12,8 +12,8 @@ export default function ChildrenDialog({ tree, couple: [a, b], undo, onClose }: 
   const ui = useUi();
   const [error, setError] = useState('');
   const groups = findPerson(tree, a) && findPerson(tree, b) ? childrenToShare(tree, a, b) : [];
-  // If both already have children it's probably a stepfamily, so nobody is ticked to begin with.
-  const [skipped, setSkipped] = useState(() => (groups.length > 1 ? groups.flatMap(g => g.children.map(c => c.id)) : []));
+  // If both already have children, or either had a partner before, it's probably a stepfamily, so nobody is ticked to begin with.
+  const [skipped, setSkipped] = useState(() => (groups.length > 1 || [a, b].some(id => partnersOf(tree, id).length > 1) ? groups.flatMap(g => g.children.map(c => c.id)) : []));
   const chosen = groups.map(g => ({ ...g, children: g.children.filter(c => !skipped.includes(c.id)) }));
   const count = chosen.reduce((n, g) => n + g.children.length, 0);
   const childWord = count === 1 ? 'child' : 'children';

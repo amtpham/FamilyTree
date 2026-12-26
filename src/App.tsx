@@ -11,6 +11,7 @@ import CodeDialog from './components/CodeDialog';
 import ConnectForm from './components/ConnectForm';
 import Header from './components/Header';
 import LookDialog from './components/LookDialog';
+import ParentDialog from './components/ParentDialog';
 import ModeToggle from './components/ModeToggle';
 import Search from './components/Search';
 import SaveProblem from './components/SaveProblem';
@@ -130,6 +131,7 @@ function Editor({ store, tree }: { store: State; tree: Tree }) {
       <TreeScreen tree={tree} selected={selected} finds={finds} onSelect={setSelected} canEdit viewer={viewer} />
       {control}
       {dialog?.type === 'connect' && person && <ConnectForm tree={tree} me={person} onClose={close} />}
+      {dialog?.type === 'parent' && person && <ParentDialog tree={tree} child={person} onAdded={setSelected} onClose={close} />}
       {dialog?.type === 'look' && person && <LookDialog tree={tree} person={person} onClose={close} />}
       {dialog?.type === 'children' && <ChildrenDialog tree={tree} couple={dialog.couple} undo={dialog.undo} onClose={close} />}
       {dialog?.type === 'share' && <ShareDialog tree={tree} onClose={close} />}

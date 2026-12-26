@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react';
 import type { Tree } from './types';
 
-export type DialogState = { type: 'connect'; personId: string } | { type: 'share' } | { type: 'code' } | { type: 'look'; personId: string }
+export type DialogState = { type: 'connect'; personId: string } | { type: 'share' } | { type: 'code' } | { type: 'look'; personId: string } | { type: 'parent'; personId: string }
   | { type: 'children'; couple: [string, string]; undo: () => void }; // undo: takes back becoming partners
 
 export interface Ui {
