@@ -56,12 +56,15 @@ export function CopyRow({ value, label, button, onCopied }: { value: string; lab
   async function copy() {
     try {
       await navigator.clipboard.writeText(value);
-      setDone({ value, text: 'Copied' });
       onCopied?.();
     } catch {
-      input.current?.select();
-      setDone({ value, text: 'Press Ctrl+C' });
+      // Browsers inside other apps, such as chat apps, often only allow the older way.
+      const el = input.current!;
+      el.focus();
+      el.setSelectionRange(0, value.length);
+      if (!document.execCommand('copy')) return setDone({ value, text: matchMedia('(hover: none)').matches ? 'Hold the text to copy' : 'Press Ctrl+C' });
     }
+    setDone({ value, text: 'Copied' });
   }
   return (
     <div className="copy">

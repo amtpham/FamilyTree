@@ -3,7 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { Person, SavedTree, Tree } from '../types';
 import * as api from './api';
-import { isCustomKey, newCode, PASSWORD_MIN, passwordKey, readCode, readCustomCode } from './code';
+import { codeInLink, isCustomKey, newCode, PASSWORD_MIN, passwordKey, readCode, readCustomCode } from './code';
 import { addPerson } from './family';
 import { cleanTree, readGender } from './treeData';
 
@@ -113,7 +113,8 @@ export function openFirst() {
 export const needsPassword = (err: unknown) => err instanceof api.ApiError && err.status === 401;
 
 // Throws a message for the user if the code is wrong.
-export async function openTree(text: string, password = '') {
+export async function openTree(typed: string, password = '') {
+  const text = codeInLink(typed);
   const original = readCode(text), custom = readCustomCode(text);
   if (!original && !custom) throw new Error('Check the code. It’s 12 letters and numbers, like K7QM-4XRT-9WBD, unless someone made their own.');
   if (state.save !== 'lost') await saveNow(); // an edit link can be opened over a tree that's in use

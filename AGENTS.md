@@ -51,6 +51,7 @@ It's a side project: everything should run on **free plans**. It runs on Cloudfl
   - Custom codes are guessable, so a device swaps one for a random key at `/api/open`, where guesses are limited per visitor and per code. Never accept a custom code directly on other routes. The database keeps only a hash of the key.
   - Passwords are stretched in the browser (`passwordKey`), since the Worker has only 10 ms, and are never sent or stored.
 - The device remembers its tree. The header asks people to save the code until they've copied it. A lost code can't be recovered.
+- Copying and pasting has to survive other apps: Copy buttons fall back to the older way for browsers inside chat apps, a pasted code may have changed dashes, invisible characters or the whole edit link around it, and an empty field stays open while someone switches app to copy its text.
 - Edit links (`#/edit/<code>`) and view links (`#<10 characters>`) are separate, and a view link can never edit. View links were 32 characters (`#/view/<token>`) at first; those must keep working.
 - Shared links show everything, including details of living people. The start screen and share dialog say so instead; keep those notices.
 - Nothing may appear in search engines. The whole site is `noindex` (`index.html`, `public/_headers` and the Worker), and codes and view tokens stay after the `#`, which browsers never send to a server.

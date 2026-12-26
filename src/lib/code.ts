@@ -10,11 +10,19 @@ export function newCode() {
   return letters.replace(/(.{4})(?=.)/g, '$1-');
 }
 
-// Forgives lower case, spaces and missing dashes. Returns null if it can't be a code.
+// Forgives lower case, spaces, missing dashes, and the longer dashes and invisible characters that chat apps can add.
+// Returns null if it can't be a code.
 export function readCode(text: string) {
-  const letters = text.toUpperCase().replace(/[\s-]/g, '');
+  const letters = text.toUpperCase().replace(/[\s\p{Pd}\p{Cf}]/gu, '');
   if (letters.length !== LENGTH || [...letters].some(l => !LETTERS.includes(l))) return null;
   return letters.replace(/(.{4})(?=.)/g, '$1-');
+}
+
+// People may paste a whole edit link where a code is asked for.
+export function codeInLink(text: string) {
+  const code = text.split('#/edit/')[1]?.trim();
+  if (!code) return text;
+  try { return decodeURIComponent(code); } catch { return code; } // browsers may escape accented letters
 }
 
 // The end of a share link, such as k7qm4xrt9w: short enough to read out, and with a million billion

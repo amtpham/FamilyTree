@@ -1,7 +1,7 @@
 // Runs the real Worker code against a temporary local D1 database.
 import assert from 'node:assert/strict';
 import { afterAll, beforeAll, test } from 'vitest';
-import { newCode, passwordKey, readCode, readCustomCode, readViewCode } from '../src/lib/code';
+import { codeInLink, newCode, passwordKey, readCode, readCustomCode, readViewCode } from '../src/lib/code';
 import { sampleTree } from './sampleFamily';
 import { cleanTree } from '../src/lib/treeData';
 import { type Env, startWorker, worker } from './workerEnv';
@@ -28,6 +28,11 @@ test('codes are readable however they are typed', () => {
   const code = newCode();
   assert.match(code, /^[2-9A-Z]{4}-[2-9A-Z]{4}-[2-9A-Z]{4}$/);
   assert.equal(readCode(` ${code.toLowerCase().replaceAll('-', ' ')} `), code);
+  assert.equal(readCode(`​${code.replaceAll('-', '–')}⁠`), code); // as chat apps can change it
+  assert.equal(codeInLink(` https://example.com/#/edit/${code}
+`), code);
+  assert.equal(codeInLink('https://example.com/#/edit/h%C3%A2le-family'), 'hâle-family');
+  assert.equal(codeInLink(code), code);
   assert.equal(readCode('smith'), null);
   assert.equal(readCode('0000-1111-OOOO'), null);
 });

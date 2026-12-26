@@ -60,10 +60,11 @@ export default function PersonPopup({ tree, person: p, beside, area, onClose, on
     nickname: Boolean(p.nickname), years: Boolean(p.born || p.died), birthplace: Boolean(p.birthplace), home: Boolean(p.residence), work: Boolean(p.occupation), bio: Boolean(p.bio),
   };
   const shows = (part: Part) => filled[part] || (canEdit && opened === part);
-  // Keeps a part open while focus is inside it, so emptying it doesn't make it vanish mid-edit.
+  // Keeps a part open while focus is inside it, so emptying it doesn't make it vanish mid-edit. Switching to another app,
+  // to copy something, also counts as leaving, but the field is still the active one and gets focus again on return.
   const holding = (part: Part) => canEdit ? {
     onFocus: () => setOpened(part),
-    onBlur: (e: FocusEvent<HTMLElement>) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpened(null); },
+    onBlur: (e: FocusEvent<HTMLElement>) => { if (document.activeElement !== e.target && !e.currentTarget.contains(e.relatedTarget)) setOpened(null); },
   } : {};
   const chips = ([['nickname', 'Nickname'], ['years', 'Years'], ['birthplace', 'Birthplace'], ['home', p.died ? 'Lived in' : 'Lives in'], ['work', 'Occupation'], ['bio', 'Bio']] as [Part, string][])
     .filter(([part]) => !shows(part));
